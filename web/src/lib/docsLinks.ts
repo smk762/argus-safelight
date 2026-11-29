@@ -54,8 +54,19 @@ export const OUTCOME_DOCS: Record<Outcome, string> = {
   failed: DOCS.pipeline,
 };
 
-/** Ollama's own install guide. Studio's "Setup and services" pages (argus-studio#172) will replace this once they exist. */
-export const OLLAMA_SETUP = "https://docs.ollama.com/linux";
+/** The suite's "Setup and services" pages (argus-studio's docs site): one page per external service darkroom calls. */
+export const SETUP_SERVICES = "https://docs.dragonhound.dev/setup/services/";
+const setupPage = (slug: string) => `${SETUP_SERVICES}${slug}/`;
+
+export const OLLAMA_SETUP = setupPage("ollama");
+
+/** The services darkroom calls, each with its suite setup page. */
+export const SERVICE_SETUP: [string, string][] = [
+  ["ComfyUI", setupPage("comfyui")],
+  ["Ollama", OLLAMA_SETUP],
+  ["SingGuard", setupPage("singguard")],
+  ["NudeNet", setupPage("nudenet")],
+];
 
 export interface DarkroomPin {
   repo: string;
