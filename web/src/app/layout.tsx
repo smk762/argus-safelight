@@ -7,16 +7,12 @@ import { DarkroomProvider } from "@/components/DarkroomProvider";
 import { DemoStrip } from "@/components/DemoStrip";
 import { Shell } from "@/components/Shell";
 import { staticDemo } from "@/lib/demo";
+import { pageMetadata, siteTitle } from "@/lib/siteMetadata";
 
 import "./globals.css";
 
-const DESCRIPTION = "Guarded image generation with argus-darkroom: the pre-flight verdict, then what each guard said about the output.";
-const DEMO_DESCRIPTION =
-  "Argus Safelight, the guarded image generation demo for argus-darkroom: pre-flight verdicts, SingGuard scans with and without the prompt, NudeNet and MiVOLO, replayed from a recording.";
-
 export const metadata: Metadata = {
-  title: staticDemo() ? "Argus Safelight demo · Dragonhound Labs" : "Argus Safelight",
-  description: staticDemo() ? DEMO_DESCRIPTION : DESCRIPTION,
+  ...pageMetadata(siteTitle(), "/"),
   // Favicons: argus-cortex brand/packages/darkroom/favicon/, copied unchanged. favicon.ico, icon.svg and
   // apple-icon.png sit in src/app/ and Next emits their tags; icon-192/512 in public/ are for the manifest.
   manifest: "/site.webmanifest",

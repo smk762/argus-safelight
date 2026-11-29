@@ -72,9 +72,12 @@ tape:  ## Record TAKES against the darkroom at DARKROOM_URL (GPU host; only once
 	$(PYTHON) scripts/record_tape.py live --darkroom $(DARKROOM_URL) --takes $(TAKES) --out $(TAPE_DIR) \
 		$(if $(DARKROOM_COMMIT),--darkroom-commit $(DARKROOM_COMMIT)) $(if $(NOTE),--note "$(NOTE)")
 
+# The demo's origin: og:image and og:url are absolute (web/src/lib/siteMetadata.ts); unset, the share card is left out.
+SITE_URL ?= https://safelight.dragonhound.dev
+
 pages:  ## Static export (SAFELIGHT_STATIC=1) of the tape to web/out/, with a hash CSP on every page
 	# SAFELIGHT_TAPE_DIR (relative to web/) is the tape page.static.tsx makes one record page per record from.
-	cd web && NEXT_PUBLIC_SAFELIGHT_TAPE_URL=/$(patsubst web/public/%,%,$(TAPE_DIR)) SAFELIGHT_TAPE_DIR=$(patsubst web/%,%,$(TAPE_DIR)) $(NPM) run build:pages
+	cd web && NEXT_PUBLIC_SITE_URL=$(SITE_URL) NEXT_PUBLIC_SAFELIGHT_TAPE_URL=/$(patsubst web/public/%,%,$(TAPE_DIR)) SAFELIGHT_TAPE_DIR=$(patsubst web/%,%,$(TAPE_DIR)) $(NPM) run build:pages
 
 shared-check:  ## The vendored Dragonhound shared layer is unedited and matches the published v1 manifest
 	node web/vendor/dh/sync-shared.mjs --check . --against https://dragonhound.dev/brand/v1/manifest.json --allow-outdated
