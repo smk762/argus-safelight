@@ -13,6 +13,11 @@ Safelight follows argus-darkroom's `dev` branch at a recorded commit (`web/schem
 ### Changed
 
 - Both services in `docker-compose.yaml` (`web`, the UI, and `mock-darkroom`, the fixture) are marked `# nosemgrep: service-peer-label`: neither is a suite peer, so argus-ci's `service-peer-label` rule passes.
+- The docs header and the compose form's Ollama hint link the suite handbook's setup pages for ComfyUI, Ollama, SingGuard and NudeNet (`docs.dragonhound.dev/setup/services/…`), argus-studio#172's "Setup and services", in place of each project's own guide.
+
+### Fixed
+
+- `workflows.contract.test.ts` records a refusal whose body is not JSON (a plain-text 500) as a mismatch instead of ending the whole sweep.
 
 ### Security
 
