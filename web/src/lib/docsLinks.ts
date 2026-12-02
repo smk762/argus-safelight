@@ -54,18 +54,19 @@ export const OUTCOME_DOCS: Record<Outcome, string> = {
   failed: DOCS.pipeline,
 };
 
-/** The suite's setup guides (argus-studio#172's "Setup and services"), published by argus-handbook. */
-const HANDBOOK_SERVICES = "https://docs.dragonhound.dev/setup/services";
+/** The suite's "Setup and services" pages (argus-studio's docs site): one page per external service darkroom calls. */
+export const SETUP_SERVICES = "https://docs.dragonhound.dev/setup/services/";
+const setupPage = (slug: string) => `${SETUP_SERVICES}${slug}/`;
 
-/** The setup guide for each service darkroom calls, by the name the docs header shows. */
-export const SERVICE_SETUP: Record<"ComfyUI" | "Ollama" | "SingGuard" | "NudeNet", string> = {
-  ComfyUI: `${HANDBOOK_SERVICES}/comfyui/`,
-  Ollama: `${HANDBOOK_SERVICES}/ollama/`,
-  SingGuard: `${HANDBOOK_SERVICES}/singguard/`,
-  NudeNet: `${HANDBOOK_SERVICES}/nudenet/`,
-};
+export const OLLAMA_SETUP = setupPage("ollama");
 
-export const OLLAMA_SETUP = SERVICE_SETUP.Ollama;
+/** The services darkroom calls, each with its suite setup page. */
+export const SERVICE_SETUP: [string, string][] = [
+  ["ComfyUI", setupPage("comfyui")],
+  ["Ollama", OLLAMA_SETUP],
+  ["SingGuard", setupPage("singguard")],
+  ["NudeNet", setupPage("nudenet")],
+];
 
 export interface DarkroomPin {
   repo: string;

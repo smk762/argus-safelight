@@ -26,11 +26,8 @@ export function notTheDemo(health: Pick<Health, "demo" | "mock"> | null): string
   return "that darkroom does not report `demo: true` on /health, so it may render on a GPU, and every accepted case here is a generation. Run darkroom's `make demo` on another port.";
 }
 
-/**
- * A refusal's body for the mismatch list: its JSON, compacted, or the raw text when it is not JSON (a framework's
- * plain `Internal Server Error` on an unhandled 500), so one bad case is recorded rather than ending the sweep.
- */
-export async function errorDetail(response: Pick<Response, "ok" | "text">): Promise<string> {
+/** An error response's body for the mismatch list: its JSON when it parses, else the raw text (a framework's plain-text 500). */
+export async function errorDetail(response: Response): Promise<string> {
   if (response.ok) return "";
   const text = await response.text();
   try {
@@ -40,13 +37,11 @@ export async function errorDetail(response: Pick<Response, "ok" | "text">): Prom
   }
 }
 
-// Audit pack-argus-safelight-0a40593723: a non-JSON error body is a mismatch to record, not a crash.
-describe("the contract test's error detail", () => {
-  const reply = (ok: boolean, body: string) => ({ ok, text: async () => body });
-  it("keeps a JSON body compact and a plain-text one as it came", async () => {
-    expect(await errorDetail(reply(false, '{ "detail": "no slot" }'))).toBe('{"detail":"no slot"}');
-    expect(await errorDetail(reply(false, "Internal Server Error"))).toBe("Internal Server Error");
-    expect(await errorDetail(reply(true, "ignored"))).toBe("");
+describe("the contract sweep's error detail", () => {
+  it("records a plain-text error body instead of throwing, and a JSON one as JSON", async () => {
+    expect(await errorDetail(new Response("Internal Server Error", { status: 500 }))).toBe("Internal Server Error");
+    expect(await errorDetail(new Response('{"detail": "masks nothing"}', { status: 400 }))).toBe('{"detail":"masks nothing"}');
+    expect(await errorDetail(new Response("streamed", { status: 200 }))).toBe("");
   });
 });
 

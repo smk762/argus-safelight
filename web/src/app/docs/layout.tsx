@@ -25,8 +25,8 @@ export default function DocsLayout({ children }: { children: ReactNode }) {
           <ExternalLink href={links.changelog}>Changelog</ExternalLink>
         </p>
         <p className="text-caption text-text-muted">
-          Imported from darkroom&apos;s <span className="font-mono">{DARKROOM.branch}</span> branch, not hand-copied; a scheduled check opens a pull request when it moves on. The services darkroom calls have setup guides in the suite handbook:{" "}
-          {Object.entries(SERVICE_SETUP).map(([name, href], index) => (
+          Imported from darkroom&apos;s <span className="font-mono">{DARKROOM.branch}</span> branch, not hand-copied; a scheduled check opens a pull request when it moves on. The services darkroom calls have setup pages in the suite&apos;s docs:{" "}
+          {SERVICE_SETUP.map(([name, href], index) => (
             <span key={name}>
               {index > 0 ? ", " : ""}
               <ExternalLink href={href}>{name}</ExternalLink>
