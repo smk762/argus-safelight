@@ -2,6 +2,7 @@
 // it must not.
 //
 //   - every page carries the hash-based CSP <meta>, and _headers is there for the host
+//   - the home page has exactly one <h1> (#88: a crawler never runs its redirect to /history)
 //   - no page HTML points at darkroom (its port, :8106); the imported docs may name it in prose, not in a link
 //   - the tape is in the export, with every file it lists (and the veil of every veiled frame)
 //   - only a served record (passed or review, image not removed) has a file; there is no image, thumbnail or veil
@@ -29,6 +30,11 @@ for (const file of files.filter((f) => f.endsWith(".html"))) {
   if (port.test(html)) problems.push(`${file} references darkroom (:8106)`);
 }
 if (!existsSync(join(out, "_headers"))) problems.push("no _headers file");
+const home = join(out, "index.html");
+if (existsSync(home)) {
+  const h1s = readFileSync(home, "utf8").match(/<h1[\s>]/g)?.length ?? 0;
+  if (h1s !== 1) problems.push(`${home} has ${h1s} <h1> elements, not one`);
+} else problems.push(`no ${home}`);
 
 const SERVED = new Set(["passed", "review"]);
 const WITHHELD = /^\[withheld: [^\]]*\]$/;

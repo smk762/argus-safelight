@@ -17,6 +17,8 @@ Safelight follows argus-darkroom's `dev` branch at a recorded commit (`web/schem
 
 ### Fixed
 
+- The opsec gate for darkroom's docs allows a bare `~/`, as argus-cull's and argus-handbook's gates do: `~/.config/argus/suite.env` names no one, and refusing it had stopped the daily darkroom sync since 2026-11-24 (#78).
+- The home page has an `<h1>` ("Argus Safelight") and a link to the history while it redirects, so a crawler, which never runs the redirect, sees a heading; `check-static.mjs` checks the export's `index.html` has exactly one (#88).
 - `workflows.contract.test.ts` records a refusal whose body is not JSON (a plain-text 500) as a mismatch instead of ending the whole sweep.
 
 ### Security
