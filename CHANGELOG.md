@@ -6,6 +6,10 @@ Safelight follows argus-darkroom's `dev` branch at a recorded commit (`web/schem
 
 ## [Unreleased]
 
+### Fixed
+
+- The live record page and the 404 page no longer inherit the home page's canonical and og:url. A record page names its own path, live as in the static export. The new 404 page ("Page not found", with a link to the history) claims no canonical and is `noindex`. `check-static.mjs` fails the export when a page's canonical is not its own path, or when 404.html has one.
+
 ## [0.4.0] - 2026-12-03
 
 Checked against argus-darkroom `dev` @ `09cb31c` (`0.1.4.dev114+g09cb31c`).
