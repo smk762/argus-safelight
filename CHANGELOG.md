@@ -9,6 +9,7 @@ Safelight follows argus-darkroom's `dev` branch at a recorded commit (`web/schem
 ### Added
 
 - The hosted demo deploys itself: `.github/workflows/pages.yml` publishes every `dev` commit that passes CI and checks the live site serves that build.
+- `docs/adr/`: an index, argus-cortex's ADR template and ten ADRs backfilled from `CLAUDE.md`, `spec.md` and merged PRs, all `proposed` until a person accepts them (#92).
 
 ### Changed
 
