@@ -50,19 +50,21 @@ person, and markdown can carry raw HTML that the CSP would have to allow.
 - Good: a leak in darkroom's docs fails safelight's sync PR instead of reaching the public demo (#36).
 - Bad: the gate is a pattern list with no pattern for host names, so a host name missing from the denylist passes
   (`opsec.mjs` `PATTERNS`).
-- Bad: it refuses any home-relative path (`~/…`), even one that names no user. argus-cull's copy, taken from this one,
-  allows that case (smk762/argus-cull#78), so the two gates differ. It also has no CGNAT range, which cull's gained
-  (smk762/argus-cull#143).
+- Bad: a pattern can be broader than what it guards. The first gate refused any home-relative path (`~/…`), even one
+  that names no user, and so refused darkroom's README for `~/.config/argus/suite.env`, stopping the daily sync for over
+  a week (#78). #94 allows a bare `~/`, as argus-cull's copy (smk762/argus-cull#78) and the handbook's gate already did.
+  Safelight's copy still has no CGNAT range, which cull's gained (smk762/argus-cull#143).
 
 ## When to revisit
 
-When the copies are brought back in line with argus-cull's and the handbook's (bare `~/` allowed, CGNAT refused), or
-when the gate moves to a shared package. Not otherwise recorded.
+When the copies are brought fully in line with argus-cull's and the handbook's (CGNAT refused too), or when the gate
+moves to a shared package. Not otherwise recorded.
 
 ## Sources
 
 - smk762/argus-safelight#36 (`/docs`, the import, the gate, CSP-neutral rendering, anchor tests).
 - smk762/argus-safelight#59 (ESLint rules for raw HTML).
 - smk762/argus-safelight#63, smk762/argus-safelight#74 (images and links outside darkroom's repo).
+- smk762/argus-safelight#78, smk762/argus-safelight#94 (the `~/` refusal that stopped the sync, and allowing a bare `~/`).
 - smk762/argus-cull#78, smk762/argus-cull#143 (cull's copy and where it differs).
 - `CLAUDE.md` "Must never happen" (the opsec, help-link and raw-HTML rows).
