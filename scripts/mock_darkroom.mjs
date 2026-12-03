@@ -465,6 +465,8 @@ function baseRecord(id, outcome, reason, critical, request, guardBlock, image) {
     guard: guardBlock,
     image,
     depth: null,
+    // Darkroom measures pose adherence only for a released image that asked for a pose; the mock takes no pose.
+    pose_adherence: null,
   };
 }
 
@@ -475,8 +477,8 @@ async function generate(body, send, input = null) {
   const thinking = pre.thinking;
   const seed = Number.isInteger(body.seed) && body.seed >= 0 ? body.seed : Math.floor(Math.random() * 2 ** 32);
   const nsfwThreshold = typeof body.nsfw_threshold === "number" ? body.nsfw_threshold : 0.2;
-  const request = { ...requestBlock(body, pre, seed), init_image: input };
-  const guardBase = { enforcing_policy: enforcing, advisory_policies: pre.advisory_policies, thinking, preflight: pre.results, scans: {}, nudenet: null, age: null, input: null };
+  const request = { ...requestBlock(body, pre, seed), init_image: input, pose: null };
+  const guardBase = { enforcing_policy: enforcing, advisory_policies: pre.advisory_policies, thinking, preflight: pre.results, scans: {}, nudenet: null, age: null, input: null, pose_input: null };
   const id = newId();
   const user = pre.user_prompt;
 

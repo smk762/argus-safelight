@@ -354,6 +354,8 @@ def request(
         "engine": "comfyui",
         "engine_version": "0.3.60",
         "init_image": init_image,
+        # No fixture record asks for a pose (darkroom's pose control, argus-puppet): safelight does not offer it yet.
+        "pose": None,
     }
 
 
@@ -494,10 +496,13 @@ def record(
                 "nudenet": nude,
                 "age": ages,
                 "input": input_block,
+                "pose_input": None,
             },
             "image": image_block(data, served, rid) if data else None,
             # A depth map is made on request (POST /depth/{id}), never by a generation.
             "depth": None,
+            # Measured only for a released image that asked for a pose; no fixture record did.
+            "pose_adherence": None,
         },
         data if served else None,
     )
