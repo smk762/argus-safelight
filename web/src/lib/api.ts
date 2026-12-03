@@ -45,6 +45,8 @@ async function getJson<T>(path: string): Promise<T> {
 }
 
 async function send<T>(method: "POST" | "DELETE", path: string, body?: unknown): Promise<T> {
+  // Pre-flight writes nothing; every other write can change the list Previous/Next walk.
+  if (path !== "/preflight") forgetHistory();
   const response = await fetch(`${darkroomUrl()}${path}`, {
     method,
     headers: body === undefined ? undefined : { "Content-Type": "application/json" },
@@ -82,6 +84,38 @@ export function getRecords(query: RecordQuery = {}): Promise<RecordPage> {
   const search = params.toString();
   const suffix = search ? `?${search}` : "";
   return getJson(`/records${suffix}`);
+}
+
+/**
+ * Every record History would list under `outcome` and `mode`, newest first: darkroom filters, as it does for History,
+ * and the pages are walked until its total. Kept for the session per filter, so stepping between record pages costs
+ * no request (#69); any write through this module, a generation included, drops it. A failed walk is not kept.
+ */
+const historyLists = new Map<string, Promise<GenerationRecord[]>>();
+
+export function historyList(filter: Pick<RecordQuery, "outcome" | "mode"> = {}): Promise<GenerationRecord[]> {
+  const key = `${filter.outcome ?? ""}|${filter.mode ?? ""}`;
+  let list = historyLists.get(key);
+  if (!list) {
+    list = (async () => {
+      const records: GenerationRecord[] = [];
+      for (let page = 1; ; page++) {
+        const answer = await getRecords({ outcome: filter.outcome, mode: filter.mode, page, pageSize: MAX_PAGE_SIZE });
+        records.push(...answer.records);
+        if (answer.records.length === 0 || records.length >= answer.total) return records;
+      }
+    })();
+    historyLists.set(key, list);
+    list.catch(() => {
+      if (historyLists.get(key) === list) historyLists.delete(key);
+    });
+  }
+  return list;
+}
+
+/** Drop every kept history list: the next record page walks darkroom's list again. */
+export function forgetHistory(): void {
+  historyLists.clear();
 }
 
 /**
@@ -128,6 +162,16 @@ export interface GenerateHandlers {
  * whatever its outcome; a stream that ends without one is an error.
  */
 export async function generate(request: GenerateRequest, handlers: GenerateHandlers, signal?: AbortSignal): Promise<GenerationRecord> {
+  // A generation writes a record, even one refused in pre-flight or stopped part-way.
+  forgetHistory();
+  try {
+    return await streamGeneration(request, handlers, signal);
+  } finally {
+    forgetHistory();
+  }
+}
+
+async function streamGeneration(request: GenerateRequest, handlers: GenerateHandlers, signal?: AbortSignal): Promise<GenerationRecord> {
   let record: GenerationRecord | null = null;
   let failure: string | null = null;
   const onEvent = (event: string, data: unknown) => {
