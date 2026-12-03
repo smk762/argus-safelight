@@ -6,6 +6,12 @@ Safelight follows argus-darkroom's `dev` branch at a recorded commit (`web/schem
 
 ## [Unreleased]
 
+### Fixed
+
+- Previous and Next show again for a record written since the session's history list was kept (another tab or client): a record in neither kept list makes the list walk once more instead of hiding the navigation.
+- A walk that ran while a removal or purge was in flight is no longer kept: the list is dropped again once the write settles, as it already was for a generation.
+- A root-relative link that climbs (`/../x`) in darkroom's docs stays at darkroom's repo root, as GitHub keeps it, instead of reading as a sibling repo.
+
 ## [0.4.0] - 2026-12-03
 
 Checked against argus-darkroom `dev` @ `09cb31c` (`0.1.4.dev114+g09cb31c`).

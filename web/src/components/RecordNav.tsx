@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect } from "react";
 
-import { historyList } from "@/lib/api";
+import { forgetHistory, historyList } from "@/lib/api";
 import { applyHistoryFilter, keyBelongsToField, neighbours, recordHref, type Neighbours } from "@/lib/historyNav";
 import { EMPTY_FILTER, historyQuery, parseHistoryFilter, type HistoryFilter } from "@/lib/historyQuery";
 import { useLoad } from "@/lib/useLoad";
@@ -18,10 +18,14 @@ const OFF = `${STEP} bg-base-800 text-text-muted opacity-60`;
  * History's own filters are applied on top. A record outside that list falls back to the plain history order. Both
  * lists are kept between record pages (`historyList`), so stepping costs no request.
  */
-async function place(id: string, asked: HistoryFilter): Promise<{ nav: Neighbours | null; filter: HistoryFilter }> {
+async function place(id: string, asked: HistoryFilter, fresh = false): Promise<{ nav: Neighbours | null; filter: HistoryFilter }> {
   const inFilter = neighbours(applyHistoryFilter(await historyList(asked), asked).map((record) => record.id), id);
   if (inFilter) return { nav: inFilter, filter: asked };
-  return { nav: neighbours((await historyList()).map((record) => record.id), id), filter: EMPTY_FILTER };
+  const nav = neighbours((await historyList()).map((record) => record.id), id);
+  if (nav || fresh) return { nav, filter: EMPTY_FILTER };
+  // Not in the kept lists: a record written since they were walked (another tab, another client). Walk once more.
+  forgetHistory();
+  return place(id, asked, true);
 }
 
 /**

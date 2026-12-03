@@ -58,7 +58,8 @@ function resolveUrl(url: string, page: DocPage, anchorsOn: (doc: DocPage) => Set
   if (url.startsWith("#")) return anchorsOn(page).has(url.slice(1)) ? url : `${links.blob(page.file)}${url}`;
   const [path, anchor] = url.split("#", 2);
   // `/x` is darkroom's repo root, as on GitHub (and as `vendoredImage` reads it), never this site's.
-  const target = path.startsWith("/") ? posix.normalize(path.slice(1)) : posix.normalize(posix.join(posix.dirname(page.file), path));
+  // Normalised from `/`, so `/../x` stays at the root as GitHub keeps it, instead of reading as a sibling repo.
+  const target = path.startsWith("/") ? posix.normalize(path).slice(1) : posix.normalize(posix.join(posix.dirname(page.file), path));
   if (target.startsWith("../")) {
     // A sibling repo in the suite's checkout layout: `../argus-safelight/spec.md`.
     const [repo, ...rest] = target.slice(3).split("/");

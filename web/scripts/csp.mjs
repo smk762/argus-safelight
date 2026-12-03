@@ -7,7 +7,8 @@
 // prerendered with no record in them, and the tape is fetched at runtime as JSON.
 // Adapted from argus-cull's scripts/csp.mjs (itself from argus-lightbox's). The tape
 // must be same-origin (NEXT_PUBLIC_SAFELIGHT_TAPE_URL is a path), so the policy names
-// no other origin: not darkroom, which the static build never calls. Directives a
+// no other origin but Cloudflare's analytics script (BEACON, below): not darkroom, which
+// the static build never calls. Directives a
 // <meta> CSP can't carry (frame-ancestors) go in out/_headers, which Cloudflare Pages
 // and Netlify read; other hosts should send the same.
 //

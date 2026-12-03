@@ -45,15 +45,21 @@ async function getJson<T>(path: string): Promise<T> {
 }
 
 async function send<T>(method: "POST" | "DELETE", path: string, body?: unknown): Promise<T> {
-  // Pre-flight writes nothing; every other write can change the list Previous/Next walk.
-  if (path !== "/preflight") forgetHistory();
-  const response = await fetch(`${darkroomUrl()}${path}`, {
-    method,
-    headers: body === undefined ? undefined : { "Content-Type": "application/json" },
-    body: body === undefined ? undefined : JSON.stringify(body),
-  });
-  if (!response.ok) throw new ApiError(await readError(response), response.status);
-  return (await response.json()) as T;
+  // Pre-flight writes nothing; every other write can change the list Previous/Next walk. Dropped again once the
+  // write has settled, so a walk that ran while it was in flight is not kept either.
+  const writes = path !== "/preflight";
+  if (writes) forgetHistory();
+  try {
+    const response = await fetch(`${darkroomUrl()}${path}`, {
+      method,
+      headers: body === undefined ? undefined : { "Content-Type": "application/json" },
+      body: body === undefined ? undefined : JSON.stringify(body),
+    });
+    if (!response.ok) throw new ApiError(await readError(response), response.status);
+    return (await response.json()) as T;
+  } finally {
+    if (writes) forgetHistory();
+  }
 }
 
 // The static demo (lib/demo.ts) answers every read from the recorded tape and makes no write; `staticDemo()` is
