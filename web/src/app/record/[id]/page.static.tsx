@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
 import { RecordView } from "@/components/RecordView";
-import { pageMetadata, siteTitle } from "@/lib/siteMetadata";
+import { recordMetadata } from "@/lib/siteMetadata";
 
 /**
  * The static export's record pages: one per record on the tape it ships (public/data-tape/tape.json, or
@@ -18,7 +18,7 @@ export function generateStaticParams(): { id: string }[] {
 
 export async function generateMetadata({ params }: { params: Promise<{ id: string }> }): Promise<Metadata> {
   const { id } = await params;
-  return pageMetadata(siteTitle(`Record ${id}`), `/record/${encodeURIComponent(id)}/`);
+  return recordMetadata(id);
 }
 
 export default async function Page({ params }: { params: Promise<{ id: string }> }) {

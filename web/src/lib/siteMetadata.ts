@@ -49,3 +49,17 @@ export function pageMetadata(title: string, path: string, description = staticDe
     },
   };
 }
+
+/** A record page's metadata, live or static: its own canonical, never the layout's "/". */
+export function recordMetadata(id: string): Metadata {
+  return pageMetadata(siteTitle(`Record ${id}`), `/record/${encodeURIComponent(id)}/`);
+}
+
+/**
+ * The 404 page's: no canonical or og:url of its own (it has no URL to claim), and kept out of search. Without this it
+ * would inherit the layout's, which name the home page.
+ */
+export function notFoundMetadata(): Metadata {
+  const title = siteTitle("Page not found");
+  return { title, robots: { index: false }, alternates: { canonical: null }, openGraph: { title }, twitter: { title } };
+}
