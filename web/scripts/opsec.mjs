@@ -7,13 +7,17 @@ const PATTERNS = [
   // RFC 1918, plus 100.64.0.0/10 (CGNAT), which Tailscale and other overlay networks address hosts in (as argus-cull's).
   ["private IPv4 address", /\b(?:10\.\d{1,3}|172\.(?:1[6-9]|2\d|3[01])|192\.168|100\.(?:6[4-9]|[7-9]\d|1[01]\d|12[0-7]))\.\d{1,3}\.\d{1,3}\b/g],
   ["link-local IPv4 address", /\b169\.254\.\d{1,3}\.\d{1,3}\b/g],
-  // fe80::/10 is fe80 to febf, not fe80 alone; fc00::/7 is unique-local.
-  ["link-local or unique-local IPv6 address", /\b(?:fe[89ab][0-9a-f]|f[cd][0-9a-f]{2}):[0-9a-f:]*:[0-9a-f:]+\b/gi],
+  // fe80::/10 is fe80 to febf, not fe80 alone; fc00::/7 is unique-local. A compressed address may end in `::`
+  // (fe80::, fd7a:115c::), so the end is "no more address", not a word boundary.
+  ["link-local or unique-local IPv6 address", /\b(?:fe[89ab][0-9a-f]|f[cd][0-9a-f]{2})(?::[0-9a-f]{0,4}){2,7}(?![0-9a-f:])/gi],
   // A path that names a user. `~/.config/argus/suite.env` names no one and is where the suite's docs put shared
   // settings, so a bare `~/` is allowed, as in argus-cull's and argus-handbook's gates.
   ["home directory path", /(?:\/home\/|\/Users\/|\/root\/)[\w.-]+/g],
   ["server path", /\/(?:srv|mnt|media|var\/www)\/[\w.-]+/g],
   ["email address", /\b[\w.%+-]+@[\w-]+(?:\.[\w-]+)*\.[a-z]{2,}\b/gi],
+  // An ssh or scp target (`smk@dragon`, `smk@gpu-box:/data`) names a person and a machine with no dotted domain. A
+  // dotted host is an email address, above. A placeholder (`<user>@<GPU_HOST>`) has no word character either side.
+  ["user@host", /\b[\w.%+-]+@[a-z][\w-]*\b(?![.\w-])/gi],
 ];
 
 /** The private denylist, from the environment (a CI secret, never committed): one term per line or comma. */
