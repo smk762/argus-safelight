@@ -6,6 +6,8 @@ import { fixtureRecords } from "@/lib/fixture.test-util";
 import { promptChangedVerdict } from "@/lib/shields";
 import type { GenerationRecord } from "@/lib/types";
 
+import { EMPTY_FILTER } from "@/lib/historyQuery";
+
 import { RecordNav } from "./RecordNav";
 
 let store: GenerationRecord[] = [];
@@ -16,20 +18,19 @@ vi.mock("next/navigation", () => ({
   useRouter: () => ({ push, replace: vi.fn() }),
   useSearchParams: () => new URLSearchParams(search),
 }));
-// Darkroom's paging: `perPage` stands in for a server whose cap is below what was asked for.
-let perPage = 200;
+// The whole history darkroom would list under outcome and mode (api.test.ts covers the paging and the keeping).
+const asked: { outcome?: string | null; mode?: string | null }[] = [];
 vi.mock("@/lib/api", () => ({
-  MAX_PAGE_SIZE: 200,
-  getRecords: ({ page = 1, pageSize = 50 }: { page?: number; pageSize?: number } = {}) => {
-    const size = Math.min(pageSize, perPage);
-    return Promise.resolve({ records: store.slice((page - 1) * size, page * size), total: store.length, page, page_size: size });
+  historyList: (filter: { outcome?: string | null; mode?: string | null } = {}) => {
+    asked.push(filter);
+    return Promise.resolve(store.filter((record) => (!filter.outcome || record.outcome === filter.outcome) && (!filter.mode || record.request.mode === filter.mode)));
   },
 }));
 
 beforeEach(() => {
   store = fixtureRecords().sort((a, b) => b.created_at.localeCompare(a.created_at));
   search = "";
-  perPage = 200;
+  asked.length = 0;
   push.mockClear();
 });
 afterEach(cleanup);
@@ -37,13 +38,14 @@ afterEach(cleanup);
 const ids = () => store.map((record) => record.id);
 
 describe("RecordNav", () => {
-  it("steps through the whole history, not only its first page", async () => {
-    perPage = 3;
-    const id = ids()[3];
-    render(<RecordNav id={id} />);
-    expect(await screen.findByText(`4 of ${store.length}`)).toBeTruthy();
-    expect(screen.getByRole("link", { name: /Previous record/ }).getAttribute("href")).toBe(`/record/${ids()[2]}`);
-    expect(screen.getByRole("link", { name: /Next record/ }).getAttribute("href")).toBe(`/record/${ids()[4]}`);
+  it("asks darkroom to filter outcome and mode, as History does", async () => {
+    const mode = store[0].request.mode;
+    const outcome = store.map((record) => record.outcome).find((o) => store.filter((r) => r.outcome === o && r.request.mode === mode).length > 1)!;
+    const listed = store.filter((record) => record.outcome === outcome && record.request.mode === mode).map((record) => record.id);
+    search = `?outcome=${outcome}&mode=${mode}`;
+    render(<RecordNav id={listed[1]} />);
+    expect(await screen.findByText(`2 of ${listed.length}`)).toBeTruthy();
+    expect(asked).toEqual([{ ...EMPTY_FILTER, outcome, mode }]);
   });
 
   it("shows the position and links both neighbours in history order", async () => {

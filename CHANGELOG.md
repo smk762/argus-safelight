@@ -12,6 +12,7 @@ Safelight follows argus-darkroom's `dev` branch at a recorded commit (`web/schem
 
 ### Changed
 
+- A record page's Previous and Next no longer download the whole history on every record page (#69). The list is kept for the session per filter, so stepping between records costs no request, and any write through safelight (a generation, removing an image, a purge) drops it. Darkroom now filters outcome and mode for it, as it does for History, so Previous and Next follow History's order. The first record page still walks every page; argus-darkroom#92 asks for a neighbours lookup to replace the walk.
 - Both services in `docker-compose.yaml` (`web`, the UI, and `mock-darkroom`, the fixture) are marked `# nosemgrep: service-peer-label`: neither is a suite peer, so argus-ci's `service-peer-label` rule passes.
 - The docs header and the compose form's Ollama hint link the suite handbook's setup pages for ComfyUI, Ollama, SingGuard and NudeNet (`docs.dragonhound.dev/setup/services/…`), argus-studio#172's "Setup and services", in place of each project's own guide.
 
