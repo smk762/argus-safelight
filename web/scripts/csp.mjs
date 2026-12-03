@@ -7,7 +7,8 @@
 // prerendered with no record in them, and the tape is fetched at runtime as JSON.
 // Adapted from argus-cull's scripts/csp.mjs (itself from argus-lightbox's). The tape
 // must be same-origin (NEXT_PUBLIC_SAFELIGHT_TAPE_URL is a path), so the policy names
-// no other origin: not darkroom, which the static build never calls. Directives a
+// no other origin but Cloudflare's analytics script (BEACON, below): not darkroom, which
+// the static build never calls. Directives a
 // <meta> CSP can't carry (frame-ancestors) go in out/_headers, which Cloudflare Pages
 // and Netlify read; other hosts should send the same.
 //
@@ -55,12 +56,16 @@ export function trustedTypesPolicy(basePath = "") {
   );
 }
 
+// Cloudflare Web Analytics is on for the zone: Cloudflare adds its beacon tag at the edge, and the
+// tag loads this one script. It reports to this site's own /cdn-cgi/rum, so connect-src is unchanged.
+const BEACON = "https://static.cloudflareinsights.com";
+
 /** @param {string[]} hashes */
 export function policy(hashes) {
   const self = "'self'";
   return [
     "default-src 'self'",
-    `script-src 'self' ${hashes.join(" ")}`.trim(),
+    `script-src 'self' ${BEACON} ${hashes.join(" ")}`.trim(),
     "style-src 'self'",
     `img-src ${self}`,
     `connect-src ${self}`,

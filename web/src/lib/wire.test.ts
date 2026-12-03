@@ -41,13 +41,26 @@ describe("the opsec gate", () => {
     expect(opsecHits("darkroom on 127.0.0.1:8106, ComfyUI at http://<GPU_HOST>:8188, workflows in /app/examples")).toEqual([]);
   });
 
+  it("passes a bare ~/, which names no one (the suite file is ~/.config/argus/suite.env)", () => {
+    expect(opsecHits("read from `~/.config/argus/suite.env` (mode 600)")).toEqual([]);
+  });
+
   it("refuses private addresses, home paths and emails, with the line", () => {
-    const hits = opsecHits("one\nhttp://192.168.1.20:8106\n/home/someone/models\nmail a@b.example\nfe80::1:2\n");
+    const hits = opsecHits("one\nhttp://192.168.200.20:8106\n/home/someone/models\nmail a@b.example\nfe80::1:2\n");
     expect(hits.map((hit) => [hit.line, hit.kind])).toEqual([
       [2, "private IPv4 address"],
       [3, "home directory path"],
       [4, "email address"],
       [5, "link-local or unique-local IPv6 address"],
+    ]);
+  });
+
+  it("refuses CGNAT (100.64.0.0/10) and all of fe80::/10, and stops at their edges", () => {
+    const hits = opsecHits("tailnet 100.64.0.1\n100.127.255.254\nfeb0::1:2\npublic 100.63.0.1 and 100.128.0.1\n");
+    expect(hits.map((hit) => [hit.line, hit.kind])).toEqual([
+      [1, "private IPv4 address"],
+      [2, "private IPv4 address"],
+      [3, "link-local or unique-local IPv6 address"],
     ]);
   });
 

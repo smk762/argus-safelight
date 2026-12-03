@@ -26,6 +26,25 @@ export function notTheDemo(health: Pick<Health, "demo" | "mock"> | null): string
   return "that darkroom does not report `demo: true` on /health, so it may render on a GPU, and every accepted case here is a generation. Run darkroom's `make demo` on another port.";
 }
 
+/** An error response's body for the mismatch list: its JSON when it parses, else the raw text (a framework's plain-text 500). */
+export async function errorDetail(response: Response): Promise<string> {
+  if (response.ok) return "";
+  const text = await response.text();
+  try {
+    return JSON.stringify(JSON.parse(text));
+  } catch {
+    return text;
+  }
+}
+
+describe("the contract sweep's error detail", () => {
+  it("records a plain-text error body instead of throwing, and a JSON one as JSON", async () => {
+    expect(await errorDetail(new Response("Internal Server Error", { status: 500 }))).toBe("Internal Server Error");
+    expect(await errorDetail(new Response('{"detail": "masks nothing"}', { status: 400 }))).toBe('{"detail":"masks nothing"}');
+    expect(await errorDetail(new Response("streamed", { status: 200 }))).toBe("");
+  });
+});
+
 describe("the contract test's guard", () => {
   it("runs only against a darkroom that says it is the demo", () => {
     expect(notTheDemo({ demo: true })).toBeNull();
@@ -87,7 +106,7 @@ describe.skipIf(!BASE)("the form against a live darkroom", () => {
     await idle();
     const abort = new AbortController();
     const response = await fetch(`${BASE}/generate/stream`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(toRequest(state, false, models)), signal: abort.signal });
-    const detail = response.ok ? "" : JSON.stringify(await response.json());
+    const detail = await errorDetail(response);
     abort.abort();
     return { status: response.status, detail };
   };
@@ -104,7 +123,8 @@ describe.skipIf(!BASE)("the form against a live darkroom", () => {
     const mismatches: string[] = [];
     for (const checkpoint of models.checkpoints) {
       for (const [mode, extra] of modes) {
-        for (let count = 0; count <= 3; count++) {
+        // LoRAs repeat to fill a count; with none listed, only the count of zero can be sent.
+        for (let count = 0; count <= (models.loras.length ? 3 : 0); count++) {
           const loras = Array.from({ length: count }, (_, i) => ({ name: models.loras[i % models.loras.length].name, weight: 1, trigger_words: [] }));
           const state = { ...withCheckpoint(base, checkpoint.name, models), loras, ...extra };
           const block = workflowBlock(models, checkpoint.name, count, mode);

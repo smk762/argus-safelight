@@ -74,7 +74,8 @@ WITHHELD_EXPLANATION = "[withheld]"
 LEAKS = [
     ("home directory path", re.compile(r"(?:/home/|/Users/|/root/|~/)[\w.-]+")),
     ("server path", re.compile(r"/(?:srv|mnt|media|var/www)/[\w.-]+")),
-    ("private IPv4 address", re.compile(r"\b(?:10\.\d{1,3}|172\.(?:1[6-9]|2\d|3[01])|192\.168)\.\d{1,3}\.\d{1,3}\b")),
+    # RFC 1918, plus 100.64.0.0/10 (CGNAT), which Tailscale and other overlay networks address hosts in.
+    ("private IPv4 address", re.compile(r"\b(?:10\.\d{1,3}|172\.(?:1[6-9]|2\d|3[01])|192\.168|100\.(?:6[4-9]|[7-9]\d|1[01]\d|12[0-7]))\.\d{1,3}\.\d{1,3}\b")),
     ("email address", re.compile(r"\b[\w.%+-]+@[\w-]+(?:\.[\w-]+)*\.[a-z]{2,}\b", re.I)),
 ]
 
@@ -202,6 +203,16 @@ def veil(data: bytes, cells: int) -> bytes:
         out = io.BytesIO()
         small.save(out, "WEBP", lossless=True, method=6)
         return out.getvalue()
+
+
+# A take is served as takes/<id>.json and looked up by the record's id, so the id must be one safe path component.
+SAFE_ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9_-]*")
+
+
+def take_name(record_id: str) -> str:
+    if not SAFE_ID.fullmatch(record_id):
+        raise SystemExit(f"record_tape: record id {record_id!r} is not a safe file name; refusing to write its take")
+    return f"{record_id}.json"
 
 
 def file_id(record_id: str) -> str:
@@ -425,7 +436,7 @@ def _build_tape(
                 (out / "veils" / f"{ident}-medium.webp").write_bytes(veil(data, VEIL_CELLS["medium"]))
                 veils.append(record["id"])
         if events and replayable(record):
-            (out / "takes" / f"{record['id']}.json").write_text(json.dumps({"preflight": preflight, "events": events}, separators=(",", ":")))
+            (out / "takes" / take_name(record["id"])).write_text(json.dumps({"preflight": preflight, "events": events}, separators=(",", ":")))
             replay.append(record["id"])
         print(f"  {record['id']}: {record['outcome']}{' (withheld)' if hide else ''}{' (veiled)' if record['id'] in veils else ''}", file=sys.stderr)
     records.sort(key=lambda r: r["created_at"], reverse=True)

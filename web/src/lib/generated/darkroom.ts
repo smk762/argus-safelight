@@ -1,9 +1,10 @@
-// Generated from smk762/argus-darkroom@7c02a00 (0.1.4.dev79+g7c02a00) schema/darkroom-wire.schema.json.
+// Generated from smk762/argus-darkroom@09cb31c (0.1.4.dev114+g09cb31c) schema/darkroom-wire.schema.json.
 // Do not edit: run `make sync` (or `npm run darkroom:pull`) to move to darkroom's dev HEAD.
 
 export interface DarkroomWire {
   AgeRecord?: AgeRecord;
   Cell?: Cell;
+  ControlImageRef?: ControlImageRef;
   DepthRecord?: DepthRecord;
   Expansion?: Expansion;
   FaceAge?: FaceAge;
@@ -19,6 +20,11 @@ export interface DarkroomWire {
   NudeNetBox?: NudeNetBox;
   NudeNetRecord?: NudeNetRecord;
   PersonAge?: PersonAge;
+  PoseAdherenceMatch?: PoseAdherenceMatch;
+  PoseAdherenceRecord?: PoseAdherenceRecord;
+  PoseEstimatorRef?: PoseEstimatorRef;
+  PosePerson?: PosePerson;
+  PoseRef?: PoseRef;
   RequestRecord?: RequestRecord;
   SamplingParams?: SamplingParams;
   ScanCells?: ScanCells;
@@ -78,6 +84,17 @@ export interface GuardResult {
   thinking: string | null;
 }
 /**
+ * The identity of the skeleton drawing ComfyUI got: the PNG's sha256 (re-encoded with no metadata) and size.
+ */
+export interface ControlImageRef {
+  height: number;
+  /**
+   * lowercase hex SHA256 digest
+   */
+  sha256: string;
+  width: number;
+}
+/**
  * A depth map derived from the record's stored image (``POST /depth/{id}``), never from a new prompt.
  *
  * The PNG is 8-bit greyscale at the image's size, near bright (255) and far dark (0), stretched min to max per image,
@@ -116,6 +133,7 @@ export interface GenerationRecord {
   image: ImageRecord | null;
   outcome: "refused" | "passed" | "review" | "deleted" | "omitted" | "failed";
   outcome_reason: string | null;
+  pose_adherence: PoseAdherenceRecord | null;
   record_version: string;
   removed_at: string | null;
   request: RequestRecord;
@@ -126,6 +144,7 @@ export interface GuardRecord {
   enforcing_policy: string;
   input: InputScanRecord | null;
   nudenet: NudeNetRecord | null;
+  pose_input: InputScanRecord | null;
   preflight: {
     [k: string]: Cell;
   };
@@ -135,7 +154,8 @@ export interface GuardRecord {
   thinking: string;
 }
 /**
- * The image-to-image input's own scan: the same checks an output gets, before anything reaches ComfyUI.
+ * An input image's own scan (the image-to-image input, or a pose photo): the same checks an output gets, before
+ * anything reaches ComfyUI or argus-puppet.
  *
  * The input goes on only when ``outcome`` is ``passed``; anything else refuses the attempt. ``outcome`` and
  * ``reason`` are what the outcome table said of the input, as if it were an output.
@@ -197,6 +217,58 @@ export interface ImageRecord {
   width: number;
 }
 /**
+ * Whether the released image holds the pose it was asked for, as argus-puppet's ``POST /adherence`` judged it.
+ *
+ * A measurement, never a verdict: it changes no outcome and is made only for an image that was already released
+ * (passed or review). It compares pose shape (the 17 body joints, hip-centred and torso-scaled), not where a figure
+ * stands in the frame, its size, hands or face. ``adheres`` is null, with ``error`` saying why, when the check
+ * could not run; the image is released either way.
+ */
+export interface PoseAdherenceRecord {
+  adheres: boolean | null;
+  close: number;
+  comparable: number;
+  distance: number | null;
+  error: string | null;
+  estimator: PoseEstimatorRef | null;
+  matched: number;
+  matches: PoseAdherenceMatch[];
+  mean_distance: number | null;
+  output_people: number;
+  target_people: number;
+  threshold: number | null;
+}
+/**
+ * What read the keypoints: argus-puppet's version and its two pinned models, as it reported them.
+ */
+export interface PoseEstimatorRef {
+  detector: ModelRef | null;
+  package_version: string | null;
+  pose: ModelRef | null;
+  wire_version: string | null;
+}
+/**
+ * A model file pinned by content: the name the engine loads and its sha256.
+ */
+export interface ModelRef {
+  name: string;
+  /**
+   * lowercase hex SHA256 digest
+   */
+  sha256: string;
+}
+/**
+ * One drawn person and the person in the output holding their pose, if any (argus-puppet's ``AdherenceMatch``).
+ */
+export interface PoseAdherenceMatch {
+  close: boolean;
+  distance: number | null;
+  mirrored: boolean;
+  mirrored_distance: number | null;
+  output: number | null;
+  target: number;
+}
+/**
  * What was asked for. ``final_prompt`` is the exact string ComfyUI receives.
  */
 export interface RequestRecord {
@@ -210,22 +282,13 @@ export interface RequestRecord {
   loras: LoRARef[];
   mode: "sfw" | "nsfw";
   negative_prompt: string;
+  pose: PoseRef | null;
   sampling: SamplingParams | null;
   seed: number | null;
   user_prompt: string;
   vae: ModelRef | null;
   workflow: string | null;
   workflow_sha256: string | null;
-}
-/**
- * A model file pinned by content: the name the engine loads and its sha256.
- */
-export interface ModelRef {
-  name: string;
-  /**
-   * lowercase hex SHA256 digest
-   */
-  sha256: string;
 }
 /**
  * The identity of an image-to-image input, never its pixels: the caller keeps its own input.
@@ -274,6 +337,188 @@ export interface LoRARef {
   sha256: string;
   trigger_words: string[];
   weight: number;
+}
+/**
+ * A pose input: where the pose came from, the skeleton, and what was drawn from it. Never a pixel.
+ *
+ * ``source`` is ``photo`` when darkroom took the pose from a photo it checked. ``sha256``, ``phash``, ``width`` and
+ * ``height`` are then of the photo as darkroom judged it and sent it to argus-puppet (decoded, turned upright, made
+ * RGB and re-encoded as a PNG with no metadata), ``source_sha256`` is of the bytes the caller sent, and ``people``
+ * and ``estimator`` are what argus-puppet read from it.
+ *
+ * ``source`` is ``keypoints`` when the request gave the pose directly. There was no photo: ``sha256`` and ``phash``
+ * are null, ``width`` and ``height`` are the frame the request stated, ``people`` are the request's keypoints,
+ * ``estimator`` is null, and ``source_sha256`` is the image the caller says they came from, if it said (never seen
+ * or verified by darkroom).
+ *
+ * Only the skeleton drawn from ``people`` reaches ComfyUI (``control``). For a photo, ``people``, ``estimator`` and
+ * ``control`` are filled once it passed its scan and argus-puppet answered; on a record refused or failed before
+ * that they are empty and null.
+ */
+export interface PoseRef {
+  area: [number, number, number, number] | null;
+  body: boolean;
+  control: ControlImageRef | null;
+  controlnet: ModelRef;
+  estimator: PoseEstimatorRef | null;
+  face: boolean;
+  fit: string;
+  hands: boolean;
+  height: number;
+  layout: string;
+  people: PosePerson[];
+  phash: string | null;
+  primary_only: boolean;
+  sha256: string | null;
+  source: "photo" | "keypoints";
+  source_sha256: string | null;
+  strength: number;
+  width: number;
+}
+/**
+ * One person of the pose skeleton: argus-puppet's whole-body keypoints, never pixels.
+ */
+export interface PosePerson {
+  /**
+   * @minItems 133
+   * @maxItems 133
+   */
+  keypoints: [
+    [number, number, number],
+    [number, number, number],
+    [number, number, number],
+    [number, number, number],
+    [number, number, number],
+    [number, number, number],
+    [number, number, number],
+    [number, number, number],
+    [number, number, number],
+    [number, number, number],
+    [number, number, number],
+    [number, number, number],
+    [number, number, number],
+    [number, number, number],
+    [number, number, number],
+    [number, number, number],
+    [number, number, number],
+    [number, number, number],
+    [number, number, number],
+    [number, number, number],
+    [number, number, number],
+    [number, number, number],
+    [number, number, number],
+    [number, number, number],
+    [number, number, number],
+    [number, number, number],
+    [number, number, number],
+    [number, number, number],
+    [number, number, number],
+    [number, number, number],
+    [number, number, number],
+    [number, number, number],
+    [number, number, number],
+    [number, number, number],
+    [number, number, number],
+    [number, number, number],
+    [number, number, number],
+    [number, number, number],
+    [number, number, number],
+    [number, number, number],
+    [number, number, number],
+    [number, number, number],
+    [number, number, number],
+    [number, number, number],
+    [number, number, number],
+    [number, number, number],
+    [number, number, number],
+    [number, number, number],
+    [number, number, number],
+    [number, number, number],
+    [number, number, number],
+    [number, number, number],
+    [number, number, number],
+    [number, number, number],
+    [number, number, number],
+    [number, number, number],
+    [number, number, number],
+    [number, number, number],
+    [number, number, number],
+    [number, number, number],
+    [number, number, number],
+    [number, number, number],
+    [number, number, number],
+    [number, number, number],
+    [number, number, number],
+    [number, number, number],
+    [number, number, number],
+    [number, number, number],
+    [number, number, number],
+    [number, number, number],
+    [number, number, number],
+    [number, number, number],
+    [number, number, number],
+    [number, number, number],
+    [number, number, number],
+    [number, number, number],
+    [number, number, number],
+    [number, number, number],
+    [number, number, number],
+    [number, number, number],
+    [number, number, number],
+    [number, number, number],
+    [number, number, number],
+    [number, number, number],
+    [number, number, number],
+    [number, number, number],
+    [number, number, number],
+    [number, number, number],
+    [number, number, number],
+    [number, number, number],
+    [number, number, number],
+    [number, number, number],
+    [number, number, number],
+    [number, number, number],
+    [number, number, number],
+    [number, number, number],
+    [number, number, number],
+    [number, number, number],
+    [number, number, number],
+    [number, number, number],
+    [number, number, number],
+    [number, number, number],
+    [number, number, number],
+    [number, number, number],
+    [number, number, number],
+    [number, number, number],
+    [number, number, number],
+    [number, number, number],
+    [number, number, number],
+    [number, number, number],
+    [number, number, number],
+    [number, number, number],
+    [number, number, number],
+    [number, number, number],
+    [number, number, number],
+    [number, number, number],
+    [number, number, number],
+    [number, number, number],
+    [number, number, number],
+    [number, number, number],
+    [number, number, number],
+    [number, number, number],
+    [number, number, number],
+    [number, number, number],
+    [number, number, number],
+    [number, number, number],
+    [number, number, number],
+    [number, number, number],
+    [number, number, number],
+    [number, number, number],
+    [number, number, number],
+    [number, number, number],
+    [number, number, number]
+  ];
+  primary: boolean;
 }
 export interface SamplingParams {
   cfg: number;

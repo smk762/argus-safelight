@@ -77,10 +77,10 @@ House exceptions to its advice:
 
 - **One flag, inlined.** `staticDemo()` reads `NEXT_PUBLIC_SAFELIGHT_STATIC` literally, so each build carries one branch. `api.ts` sends reads to `staticApi.ts` (the tape) and rejects writes with `NotInDemo`; components hide write controls rather than badge them.
 - **Build-specific files** carry the build's extension (`pageExtensions` in `next.config.ts`): `proxy.live.ts`, `record/[id]/page.live.tsx` and `page.static.tsx`. The static layout must not call `headers()`.
-- **CSP:** `web/scripts/csp.mjs` adds a hash CSP `<meta>`, a Trusted Types `default` policy and the `dh-theme.js` tag to every exported page; the policy names `'self'` only.
+- **CSP:** `web/scripts/csp.mjs` adds a hash CSP `<meta>`, a Trusted Types `default` policy and the `dh-theme.js` tag to every exported page; the policy names `'self'` and, for scripts, Cloudflare Web Analytics' `static.cloudflareinsights.com` (#73) only.
 - **The tape decides what can be fetched.** `imageUrl`/`thumbUrl`/`veilUrl` return `""` for anything without a file. A veiled frame requests neither its thumbnail nor its image until Reveal. `demo-e2e.mjs` (`make browser-check`) checks the requests in a browser.
 - **Recording** follows `docs/demo-recording.md`: synthetic adults, catalogue-level at most, a person reviews every candidate, and each approved take is pinned by `_expect_image_sha256`. Illegal and minor-exposed outcomes are hand-written fixture records (`--illustrative`), labelled Sample data, never generated.
-- **Dragonhound shared layer:** `web/vendor/dh` is vendored (dh-shared 1.2.8); `public/dh-theme.js` is a copy. The strip renders in the static build only, with `data-dh-site="safelight"`.
+- **Dragonhound shared layer:** `web/vendor/dh` is vendored (dh-shared 1.2.11); `public/dh-theme.js` is a copy. The strip renders in the static build only, with `data-dh-site="safelight"`.
 
 ## Conventions & gotchas
 
