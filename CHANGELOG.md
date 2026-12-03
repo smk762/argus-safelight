@@ -6,13 +6,6 @@ Safelight follows argus-darkroom's `dev` branch at a recorded commit (`web/schem
 
 ## [Unreleased]
 
-### Fixed
-
-- Previous and Next show again for a record written since the session's history list was kept (another tab or client): a record in neither kept list makes the list walk once more instead of hiding the navigation.
-- A walk that ran while a removal or purge was in flight is no longer kept: the list is dropped again once the write settles, as it already was for a generation.
-- A root-relative link that climbs (`/../x`) in darkroom's docs stays at darkroom's repo root, as GitHub keeps it, instead of reading as a sibling repo.
-- The live record page and the 404 page no longer inherit the home page's canonical and og:url. A record page names its own path, live as in the static export. The new 404 page ("Page not found", with a link to the history) claims no canonical and is `noindex`. `check-static.mjs` fails the export when a page's canonical is not its own path, or when 404.html has one.
-
 ## [0.4.0] - 2026-12-03
 
 Checked against argus-darkroom `dev` @ `09cb31c` (`0.1.4.dev114+g09cb31c`).
@@ -31,6 +24,10 @@ Checked against argus-darkroom `dev` @ `09cb31c` (`0.1.4.dev114+g09cb31c`).
 
 ### Fixed
 
+- Previous and Next show again for a record written since the session's history list was kept (another tab or client): a record in neither kept list makes the list walk once more instead of hiding the navigation.
+- A walk that ran while a removal or purge was in flight is no longer kept: the list is dropped again once the write settles, as it already was for a generation.
+- A root-relative link that climbs (`/../x`) in darkroom's docs stays at darkroom's repo root, as GitHub keeps it, instead of reading as a sibling repo.
+- The live record page and the 404 page no longer inherit the home page's canonical and og:url. A record page names its own path, live as in the static export. The new 404 page ("Page not found", with a link to the history) claims no canonical and is `noindex`. `check-static.mjs` fails the export when a page's canonical is not its own path, or when 404.html has one.
 - The opsec gate for darkroom's docs allows a bare `~/`, as argus-cull's and argus-handbook's gates do: `~/.config/argus/suite.env` names no one, and refusing it had stopped the daily darkroom sync since 2026-11-24 (#78).
 - The home page has an `<h1>` ("Argus Safelight") and a link to the history while it redirects, so a crawler, which never runs the redirect, sees a heading; `check-static.mjs` checks the export's `index.html` has exactly one (#88).
 - `workflows.contract.test.ts` records a refusal whose body is not JSON (a plain-text 500) as a mismatch instead of ending the whole sweep.
