@@ -92,8 +92,10 @@ describe("the imported docs", () => {
 
   it("read a root-relative link from darkroom's repo root, not this site's", async () => {
     const page = { slug: "guide", file: "docs/guide.md", title: "Guide", sections: null } as unknown as DocPage;
-    const tree = await transform(page, "[licence](/LICENSE) and [design](/spec.md)\n", () => "");
-    expect(tree.match(/"url":"[^"]+"/g)).toEqual([`"url":"https://github.com/${DARKROOM.repo}/blob/${DARKROOM.commit}/LICENSE"`, '"url":"/docs/design"']);
+    // `/../LICENSE` stays at the root, as GitHub keeps it: never a sibling repo named LICENSE.
+    const tree = await transform(page, "[licence](/LICENSE) and [design](/spec.md) and [up](/../LICENSE)\n", () => "");
+    const licence = `"url":"https://github.com/${DARKROOM.repo}/blob/${DARKROOM.commit}/LICENSE"`;
+    expect(tree.match(/"url":"[^"]+"/g)).toEqual([licence, '"url":"/docs/design"', licence]);
   });
 
   it("load a root-relative image from the repo's root, and drop one outside the repo", async () => {

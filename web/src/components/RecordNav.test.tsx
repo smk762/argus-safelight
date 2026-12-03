@@ -20,10 +20,15 @@ vi.mock("next/navigation", () => ({
 }));
 // The whole history darkroom would list under outcome and mode (api.test.ts covers the paging and the keeping).
 const asked: { outcome?: string | null; mode?: string | null }[] = [];
+// A kept list that predates a record, until forgetHistory drops it.
+let stale: GenerationRecord[] | null = null;
 vi.mock("@/lib/api", () => ({
+  forgetHistory: () => {
+    stale = null;
+  },
   historyList: (filter: { outcome?: string | null; mode?: string | null } = {}) => {
     asked.push(filter);
-    return Promise.resolve(store.filter((record) => (!filter.outcome || record.outcome === filter.outcome) && (!filter.mode || record.request.mode === filter.mode)));
+    return Promise.resolve((stale ?? store).filter((record) => (!filter.outcome || record.outcome === filter.outcome) && (!filter.mode || record.request.mode === filter.mode)));
   },
 }));
 
@@ -31,6 +36,7 @@ beforeEach(() => {
   store = fixtureRecords().sort((a, b) => b.created_at.localeCompare(a.created_at));
   search = "";
   asked.length = 0;
+  stale = null;
   push.mockClear();
 });
 afterEach(cleanup);
@@ -46,6 +52,13 @@ describe("RecordNav", () => {
     render(<RecordNav id={listed[1]} />);
     expect(await screen.findByText(`2 of ${listed.length}`)).toBeTruthy();
     expect(asked).toEqual([{ ...EMPTY_FILTER, outcome, mode }]);
+  });
+
+  it("walks again for a record newer than the kept list", async () => {
+    stale = store.slice(1);
+    render(<RecordNav id={ids()[0]} />);
+    expect(await screen.findByText(`1 of ${store.length}`)).toBeTruthy();
+    expect(screen.getByRole("link", { name: /Next record/ }).getAttribute("href")).toBe(`/record/${ids()[1]}`);
   });
 
   it("shows the position and links both neighbours in history order", async () => {
