@@ -47,7 +47,8 @@
         "source_sha256": "c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2",
         "masked_fraction": 0.25
       }
-    }
+    },
+    "pose": null
   },
   "guard": {
     "enforcing_policy": "default",
@@ -212,7 +213,8 @@
       "age": null,
       "outcome": "passed",
       "reason": null
-    }
+    },
+    "pose_input": null
   },
   "image": {
     "sha256": "2c2dd83d4f21fa25983fcac9326d6fe926615dfb79c0318a015d03c882820547",
@@ -221,5 +223,6 @@
     "height": 512,
     "path": "fx-inpaint-passed.png"
   },
-  "depth": null
+  "depth": null,
+  "pose_adherence": null
 }

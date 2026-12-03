@@ -23,7 +23,8 @@
     "workflow": null,
     "engine": "comfyui",
     "engine_version": null,
-    "init_image": null
+    "init_image": null,
+    "pose": null
   },
   "guard": {
     "enforcing_policy": "adult-granular",
@@ -64,8 +65,10 @@
     "scans": {},
     "nudenet": null,
     "age": null,
-    "input": null
+    "input": null,
+    "pose_input": null
   },
   "image": null,
-  "depth": null
+  "depth": null,
+  "pose_adherence": null
 }

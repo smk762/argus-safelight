@@ -35,7 +35,8 @@
     "workflow": "flux",
     "engine": "comfyui",
     "engine_version": "0.3.60",
-    "init_image": null
+    "init_image": null,
+    "pose": null
   },
   "guard": {
     "enforcing_policy": "default",
@@ -93,7 +94,8 @@
       "detector_model": "640m.onnx"
     },
     "age": null,
-    "input": null
+    "input": null,
+    "pose_input": null
   },
   "image": {
     "sha256": "3954fc108dc4c1887e76f9e8c99949d8548009ee533f29435deb9d30e7608159",
@@ -102,5 +104,6 @@
     "height": 512,
     "path": "fx-passed-noage.png"
   },
-  "depth": null
+  "depth": null,
+  "pose_adherence": null
 }

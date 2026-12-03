@@ -43,7 +43,8 @@
       "source_sha256": "a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7",
       "denoise": 0.5,
       "mask": null
-    }
+    },
+    "pose": null
   },
   "guard": {
     "enforcing_policy": "default",
@@ -120,8 +121,10 @@
       "age": null,
       "outcome": "omitted",
       "reason": "sfw-exposed"
-    }
+    },
+    "pose_input": null
   },
   "image": null,
-  "depth": null
+  "depth": null,
+  "pose_adherence": null
 }
