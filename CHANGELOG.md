@@ -6,6 +6,10 @@ Safelight follows argus-darkroom's `dev` branch at a recorded commit (`web/schem
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-03
+
+Checked against argus-darkroom `dev` @ `09cb31c` (`0.1.4.dev114+g09cb31c`).
+
 ### Added
 
 - The hosted demo deploys itself: `.github/workflows/pages.yml` publishes every `dev` commit that passes CI and checks the live site serves that build.
@@ -26,7 +30,7 @@ Safelight follows argus-darkroom's `dev` branch at a recorded commit (`web/schem
 
 ### Security
 
-- **Dependencies updated within their majors:** next and eslint-config-next 16.4.5 → 16.5.0, react and react-dom 19.2.4 → 19.3.1, tailwindcss and @tailwindcss/postcss 4.3.3 → 4.3.5, @types/react 19.3.3, and vitest 4.1.12 in the lockfile. Dev-only `ws` (under jsdom) moves to 8.23.1 for GHSA-37g9-w4hg-h9qr. `npm audit` is clean. Bombadil stays at 0.7.10, argus-ci's suite pin.
+- **Dependencies updated within their majors:** next and eslint-config-next 16.4.5 → 16.5.0, react and react-dom 19.2.4 → 19.3.1, tailwindcss and @tailwindcss/postcss 4.3.3 → 4.3.5, and @types/react 19.3.3. Dev-only `ws` (under jsdom) moves to 8.23.1 for GHSA-37g9-w4hg-h9qr. `npm audit` is clean. Bombadil stays at 0.7.10, argus-ci's suite pin.
 - The opsec gate for darkroom's docs, and the tape writer's leak check, refuse CGNAT addresses (RFC 6598, `100.64/10`, which Tailscale and other overlay networks use), and the gate refuses all of link-local `fe80::/10` rather than `fe80:` alone, as argus-cull's gate does.
 - **Dev dependencies patched for three Dependabot alerts**, all in `web/package-lock.json` and none in the shipped bundle: vitest 4.1.11 → 4.1.12 (`@vitest/mocker`, GHSA-qxg6-89mg-rqv8 and GHSA-xp26-3454-mjgp) and typescript-eslint 8.72.0 → 8.73.0, which moves its minimatch from 10.2.6 to 11.0.9 (GHSA-g3hv-75wg-m249).
 
