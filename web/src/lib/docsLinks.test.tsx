@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 import { DocArticle } from "@/components/DocArticle";
 
 import { docHeadings, slugger } from "./docs";
-import { DARKROOM, DOC_PAGES, DOCS, OUTCOME_DOCS, THINKING_DOCS, docsHref, type DocPage } from "./docsLinks";
+import { DARKROOM, DOC_PAGES, DOCS, OLLAMA_SETUP, OUTCOME_DOCS, SERVICE_SETUP, SETUP_SERVICES, THINKING_DOCS, docsHref, type DocPage } from "./docsLinks";
 
 const html = new Map<DocPage, string>(DOC_PAGES.map((page) => [page, renderToStaticMarkup(<DocArticle page={page} />)]));
 const idsOn = (page: DocPage) => new Set([...html.get(page)!.matchAll(/\sid="([^"]+)"/g)].map((match) => match[1]));
@@ -17,6 +17,13 @@ describe("in-context help", () => {
     const page = DOC_PAGES.find((doc) => docsHref(doc) === path);
     expect(page, `no docs page at ${path}`).toBeDefined();
     if (anchor) expect(idsOn(page!), `#${anchor} is not on ${path}`).toContain(anchor);
+  });
+});
+
+describe("the services darkroom calls", () => {
+  it("link the suite's setup page for each, not the services' own guides", () => {
+    expect(SERVICE_SETUP.map(([name]) => name)).toEqual(["ComfyUI", "Ollama", "SingGuard", "NudeNet"]);
+    for (const [, href] of [...SERVICE_SETUP, ["Ollama", OLLAMA_SETUP]]) expect(href.startsWith(SETUP_SERVICES) && /^[a-z]+\/$/.test(href.slice(SETUP_SERVICES.length))).toBe(true);
   });
 });
 
