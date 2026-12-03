@@ -116,6 +116,37 @@ function gateOrThrow(label, text) {
   throw new Error(`opsec gate refused ${label}; fix it in darkroom, nothing is redacted here:\n${lines.join("\n")}`);
 }
 
+// Raster metadata the gate can't read: EXIF (JPEG APP1, PNG eXIf, WebP EXIF) and XMP. It can name an author, a
+// machine, a path or a place, so an image that carries any is refused rather than stripped, like a doc.
+const METADATA = [
+  ["EXIF", Buffer.from("Exif\0\0")],
+  ["EXIF", Buffer.from("eXIf")],
+  ["EXIF", Buffer.from("EXIF")],
+  ["XMP", Buffer.from("http://ns.adobe.com/xap/1.0/")],
+  ["XMP", Buffer.from("XML:com.adobe.xmp")],
+  ["XMP", Buffer.from("<x:xmpmeta")],
+];
+
+/**
+ * Why an imported image may not be published: opsec hits in an SVG or any other image that decodes as UTF-8 text,
+ * or the metadata a raster carries. Empty when it may.
+ * @param {string} path @param {Uint8Array} bytes @param {string[]} denylist @returns {string[]}
+ */
+export function imageProblems(path, bytes, denylist = []) {
+  let text = null;
+  try {
+    text = new TextDecoder("utf-8", { fatal: true }).decode(bytes);
+  } catch {
+    // binary
+  }
+  if (text !== null || path.toLowerCase().endsWith(".svg")) {
+    return opsecHits(text ?? Buffer.from(bytes).toString("latin1"), denylist).map((hit) => `${path}:${hit.line}: opsec: ${hit.kind}: ${hit.match}`);
+  }
+  const buffer = Buffer.from(bytes);
+  const kinds = [...new Set(METADATA.filter(([, marker]) => buffer.includes(marker)).map(([kind]) => kind))];
+  return kinds.map((kind) => `${path}: carries ${kind} metadata; strip it in darkroom`);
+}
+
 async function pull(listed, source) {
   const work = await mkdtemp(join(tmpdir(), "darkroom-sync-"));
   try {
@@ -134,6 +165,8 @@ async function pull(listed, source) {
     for (const [path, text] of Object.entries(docs)) {
       for (const src of relativeImages(text)) images[posix.join(posix.dirname(path), src)] = show(posix.join(posix.dirname(path), src));
     }
+    const refused = Object.entries(images).flatMap(([path, bytes]) => imageProblems(path, bytes, denylistFromEnv()));
+    if (refused.length > 0) throw new Error(`opsec gate refused an image; fix it in darkroom, nothing is redacted here:\n  ${refused.join("\n  ")}`);
 
     await writeFile(schemaPath, schemaText);
     await rm(docsDir, { recursive: true, force: true });
@@ -194,7 +227,8 @@ async function check(pin) {
       const data = await readFile(join(dir, path), binary ? undefined : "utf8").catch(() => null);
       if (data === null) problems.push(`${rel(join(dir, path))} is missing`);
       else if (sha256(data) !== hash) problems.push(`${rel(join(dir, path))} is not darkroom's ${label} at ${pin.commit.slice(0, 7)}`);
-      else if (!binary) for (const hit of opsecHits(data, denylistFromEnv())) problems.push(`${rel(join(dir, path))}:${hit.line}: opsec: ${hit.kind}: ${hit.match}`);
+      else if (binary) problems.push(...imageProblems(rel(join(dir, path)), data, denylistFromEnv()));
+      else for (const hit of opsecHits(data, denylistFromEnv())) problems.push(`${rel(join(dir, path))}:${hit.line}: opsec: ${hit.kind}: ${hit.match}`);
     }
   }
 
