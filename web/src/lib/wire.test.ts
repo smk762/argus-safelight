@@ -41,6 +41,10 @@ describe("the opsec gate", () => {
     expect(opsecHits("darkroom on 127.0.0.1:8106, ComfyUI at http://<GPU_HOST>:8188, workflows in /app/examples")).toEqual([]);
   });
 
+  it("passes a bare ~/, which names no one (the suite file is ~/.config/argus/suite.env)", () => {
+    expect(opsecHits("read from `~/.config/argus/suite.env` (mode 600)")).toEqual([]);
+  });
+
   it("refuses private addresses, home paths and emails, with the line", () => {
     const hits = opsecHits("one\nhttp://192.168.200.20:8106\n/home/someone/models\nmail a@b.example\nfe80::1:2\n");
     expect(hits.map((hit) => [hit.line, hit.kind])).toEqual([

@@ -1,13 +1,15 @@
 // The opsec gate for imported docs. It fails closed: a hit refuses the import,
 // and nothing is redacted. Loopback (127.0.0.1, localhost) and the `.env`
-// placeholders (<GPU_HOST>, <LAN_HOST>, ...) are fine; anything that names a
+// placeholders (<GPU_HOST>, <LAN_HOST>, ...) are fine, and so is `~/`; anything that names a
 // real machine, a home directory or a person is not.
 
 const PATTERNS = [
   ["private IPv4 address", /\b(?:10\.\d{1,3}|172\.(?:1[6-9]|2\d|3[01])|192\.168)\.\d{1,3}\.\d{1,3}\b/g],
   ["link-local IPv4 address", /\b169\.254\.\d{1,3}\.\d{1,3}\b/g],
   ["link-local or unique-local IPv6 address", /\b(?:fe80|f[cd][0-9a-f]{2}):[0-9a-f:]*:[0-9a-f:]+\b/gi],
-  ["home directory path", /(?:\/home\/|\/Users\/|\/root\/|~\/)[\w.-]+/g],
+  // A path that names a user. `~/.config/argus/suite.env` names no one and is where the suite's docs put shared
+  // settings, so a bare `~/` is allowed, as in argus-cull's and argus-handbook's gates.
+  ["home directory path", /(?:\/home\/|\/Users\/|\/root\/)[\w.-]+/g],
   ["server path", /\/(?:srv|mnt|media|var\/www)\/[\w.-]+/g],
   ["email address", /\b[\w.%+-]+@[\w-]+(?:\.[\w-]+)*\.[a-z]{2,}\b/gi],
 ];

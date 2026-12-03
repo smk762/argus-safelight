@@ -20,9 +20,15 @@ afterEach(cleanup);
 
 describe("ComposePane", () => {
   it("goes to the history when no generation is in flight", () => {
-    const { container } = render(<ComposePane />);
+    render(<ComposePane />);
     expect(replace).toHaveBeenCalledWith("/history");
-    expect(container.textContent).toBe("");
+    expect(screen.getByRole("link", { name: "history" }).getAttribute("href")).toBe("/history");
+  });
+
+  // #88: a crawler never runs the redirect, so the idle page still has its one h1.
+  it("gives the idle page one h1, the product name", () => {
+    render(<ComposePane />);
+    expect(screen.getAllByRole("heading", { level: 1 }).map((h) => h.textContent)).toEqual(["Argus Safelight"]);
   });
 
   it("stays and shows the generation while one is live", () => {
