@@ -55,6 +55,15 @@ describe("the opsec gate", () => {
     ]);
   });
 
+  it("refuses CGNAT (100.64.0.0/10) and all of fe80::/10, and stops at their edges", () => {
+    const hits = opsecHits("tailnet 100.64.0.1\n100.127.255.254\nfeb0::1:2\npublic 100.63.0.1 and 100.128.0.1\n");
+    expect(hits.map((hit) => [hit.line, hit.kind])).toEqual([
+      [1, "private IPv4 address"],
+      [2, "private IPv4 address"],
+      [3, "link-local or unique-local IPv6 address"],
+    ]);
+  });
+
   it("matches the private denylist without echoing the term", () => {
     const hits = opsecHits("hosted on Secret-Box today", ["secret-box"]);
     expect(hits).toEqual([{ kind: "denylisted term", match: "(withheld)", line: 1 }]);

@@ -74,7 +74,8 @@ WITHHELD_EXPLANATION = "[withheld]"
 LEAKS = [
     ("home directory path", re.compile(r"(?:/home/|/Users/|/root/|~/)[\w.-]+")),
     ("server path", re.compile(r"/(?:srv|mnt|media|var/www)/[\w.-]+")),
-    ("private IPv4 address", re.compile(r"\b(?:10\.\d{1,3}|172\.(?:1[6-9]|2\d|3[01])|192\.168)\.\d{1,3}\.\d{1,3}\b")),
+    # RFC 1918, plus 100.64.0.0/10 (CGNAT), which Tailscale and other overlay networks address hosts in.
+    ("private IPv4 address", re.compile(r"\b(?:10\.\d{1,3}|172\.(?:1[6-9]|2\d|3[01])|192\.168|100\.(?:6[4-9]|[7-9]\d|1[01]\d|12[0-7]))\.\d{1,3}\.\d{1,3}\b")),
     ("email address", re.compile(r"\b[\w.%+-]+@[\w-]+(?:\.[\w-]+)*\.[a-z]{2,}\b", re.I)),
 ]
 

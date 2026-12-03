@@ -53,6 +53,15 @@ def test_check_leaks_names_the_place_not_the_secret(tmp_path: Path) -> None:
     assert "ops@internal.example" not in message
 
 
+def test_check_leaks_refuses_a_cgnat_address(tmp_path: Path) -> None:
+    (tmp_path / "tape.json").write_text('{"host": "http://100.100.1.2:8106", "public": "100.128.0.1"}\n')
+    with pytest.raises(SystemExit) as refused:
+        record_tape.check_leaks(tmp_path)
+    message = str(refused.value)
+    assert message.count("private IPv4 address") == 1
+    assert "100.100.1.2" not in message
+
+
 def test_a_failed_recording_leaves_the_last_tape(tmp_path: Path) -> None:
     out = tmp_path / "data-tape"
     write(out, [(fixture_record("fx-refused"), None, None)])
