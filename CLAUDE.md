@@ -31,7 +31,7 @@ Each line names what enforces it. An **UNENFORCED** line is a known gap: rely on
 | Run `workflows.contract.test.ts` against a darkroom with a GPU (each accepted case generates) | The test's `beforeAll` reads `/health` and refuses any server without `demo: true` (darkroom ≥ argus-darkroom#66) before it sends anything; "the contract test's guard" pins the rule |
 | Input pixels in browser storage, in `POST /preflight`, or in the pre-flight key | ESLint `no-restricted-globals`/`no-restricted-properties` (no `localStorage`/`sessionStorage` in `src/`); `workflows.test.ts` "sends the input and mask with Generate, and never to pre-flight or into the compared key" |
 | Hand-edit `generated/darkroom.ts`, `web/schema/`, `web/content/darkroom/` or `fixture/darkroom.json` | `npm run darkroom:check` (in `make lint` and CI) against `pins.json`; `wire.test.ts` validates every fixture record against the schema |
-| Import a doc the opsec gate refused, or redact one instead of refusing | `wire.test.ts` "the opsec gate" (refuses with the line, never echoes a denylist term) |
+| Import a doc or image the opsec gate refused, or redact one instead of refusing | `wire.test.ts` "the opsec gate" (refuses with the line, never echoes a denylist term); `darkroomSync.test.ts` "the opsec gate on imported images" (an SVG's text, a raster's EXIF or XMP) |
 | A help link to an anchor darkroom's docs no longer have | `docsLinks.test.tsx` |
 | Raw HTML in rendered markdown (`rehype-raw`, `dangerouslySetInnerHTML`) | ESLint `no-restricted-imports`, `react/no-danger`; `docsLinks.test.tsx` "render without a style attribute, raw HTML or a script…" |
 | A server-rendered `style` attribute, or a script the CSP doesn't name | ESLint `react/forbid-dom-props` (a client-only exception carries a disable comment with its reason); the CSP itself (`csp.test.ts`, `staticCsp.test.ts`); `check-static.mjs` (every exported page has the CSP `<meta>`) |
@@ -41,7 +41,7 @@ Each line names what enforces it. An **UNENFORCED** line is a known gap: rely on
 | Anything but flat colour fields with a label in `fixture/` | `scripts/test_fixture_images.py` (CI `scripts`): each image is ≥95% one colour |
 | An image on a tape for a record darkroom did not serve | `check-static.mjs`; `tape.test.ts` "has an image file for served records only…", `parseTape` "refuses an image file for a record darkroom did not serve" |
 | Publish a render no person approved | `tape.test.ts` "serves only renders a person approved…" (every published image's hash is in `docs/demo-takes.json`) and "pins every rendered take to its approved image, or expects pre-flight to refuse it…"; `record_tape.py live` stops on a hash mismatch |
-| A blocked request's words on a tape (critical, illegal anywhere, or minor-exposed) | `tape.test.ts` "withholds every blocked request's words, in the record and in its take"; `check-static.mjs` |
+| A blocked request's words on a tape (critical, illegal anywhere, or minor-exposed) | `tape.test.ts` "withholds every blocked request's words, in the record and in its take"; `check-static.mjs`, tested by `checkStatic.test.ts` (every take file listed, the `complete` event's record withheld like tape.json's) |
 | A path, private address or email on a tape, an unfiltered `/models` key, or a leak echoed to a log | `test_record_tape.py` (CI `scripts`); `check-static.mjs` |
 | A failed recording destroying the last tape | `test_record_tape.py` "test_a_failed_recording_leaves_the_last_tape" |
 | A write from the static demo | `static.test.ts` "makes no write" |

@@ -64,6 +64,24 @@ describe("the opsec gate", () => {
     ]);
   });
 
+  it("refuses a link-local or unique-local IPv6 address that ends in ::", () => {
+    const hits = opsecHits("fe80::\nprefix fd7a:115c:: here\nfd7a:115c:a1e0::/48\nfd00::\n");
+    expect(hits.map((hit) => [hit.line, hit.match])).toEqual([
+      [1, "fe80::"],
+      [2, "fd7a:115c::"],
+      [3, "fd7a:115c:a1e0::"],
+      [4, "fd00::"],
+    ]);
+  });
+
+  it("refuses a bare user@host (an ssh or scp target), and passes a placeholder", () => {
+    const hits = opsecHits("ssh smk@dragon\nrsync -a out/ smk@gpu-box:/data\nssh <user>@<GPU_HOST>\nnpm i @types/node\n");
+    expect(hits.map((hit) => [hit.line, hit.kind, hit.match])).toEqual([
+      [1, "user@host", "smk@dragon"],
+      [2, "user@host", "smk@gpu-box"],
+    ]);
+  });
+
   it("matches the private denylist without echoing the term", () => {
     const hits = opsecHits("hosted on Secret-Box today", ["secret-box"]);
     expect(hits).toEqual([{ kind: "denylisted term", match: "(withheld)", line: 1 }]);
