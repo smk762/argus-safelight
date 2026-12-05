@@ -11,7 +11,7 @@ const RELATIONAL = "BinaryExpression[operator=/^[<>]=?$/]";
 const SCORE_NAME = "/(?:^|_)(?:score|threshold)$|[a-z](?:Score|Threshold)$/";
 const STORAGE = "Nothing goes to browser storage: input pixels never leave memory, and the theme lives in dh-theme.js's cookie.";
 
-/** The rules CLAUDE.md's "Must never happen" table names. Each message says the rule, so a failure explains itself. */
+/** The rules INVARIANTS.md's table names. Each message says the rule, so a failure explains itself. */
 const houseRules = {
   files: ["src/**/*.{ts,tsx}"],
   rules: {
