@@ -12,7 +12,7 @@ tags: [docs, opsec, images]
 ## Context and problem
 
 [ADR-0011](0011-gate-imported-images-and-refuse-raster-metadata.md) refuses an imported raster that holds an EXIF or XMP
-marker, found by searching the file's bytes. A later audit found three gaps in that (#PRNUM):
+marker, found by searching the file's bytes. A later audit found three gaps in that (#109):
 
 - A PNG `tEXt`, `zTXt` or `iTXt` chunk, a GIF comment and a JPEG comment can name an author, a machine or a place, and
   none of them is EXIF or XMP.
@@ -22,7 +22,7 @@ marker, found by searching the file's bytes. A later audit found three gaps in t
 
 The same audit found `user@host` forms that the gate passed: a public IP (`smk@203.0.113.5`), an IPv6 literal, a dotted
 host whose last label has a digit (`smk@gpu-box.lan1`), and a target that ends a sentence (`smk@dragon.`). It also
-passed a Windows or `~user` home directory (`C:\Users\smk`, `~smk/`) (#PRNUM).
+passed a Windows or `~user` home directory (`C:\Users\smk`, `~smk/`) (#109).
 
 ## Decision drivers
 
@@ -32,7 +32,7 @@ passed a Windows or `~user` home directory (`C:\Users\smk`, `~smk/`) (#PRNUM).
 ## Considered options
 
 1. **Walk each container chunk by chunk, and refuse any chunk or segment that can carry metadata. Refuse a raster in
-   any other format.** Chosen in #PRNUM.
+   any other format.** Chosen in #109.
 2. **Add more byte markers to ADR-0011's search.** Not taken: it keeps the false refusals, and a text chunk has no
    marker beyond its four-letter type, which can occur anywhere in pixel data.
 
@@ -64,7 +64,7 @@ When darkroom's docs reference an image in a format the gate refuses. Also when 
 
 ## Sources
 
-- smk762/argus-safelight#PRNUM (the container reader, the new patterns, the tests).
+- smk762/argus-safelight#109 (the container reader, the new patterns, the tests).
 - smk762/argus-safelight#78, smk762/argus-safelight#94 (a pattern that stopped the sync).
 - [ADR-0004](0004-import-darkroom-docs-through-a-fail-closed-opsec-gate.md), [ADR-0011](0011-gate-imported-images-and-refuse-raster-metadata.md).
 - `INVARIANTS.md` (the opsec row).
