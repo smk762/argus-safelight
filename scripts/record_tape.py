@@ -496,12 +496,33 @@ def darkroom_url(value: str) -> str:
     return value.rstrip("/")
 
 
+def _http_only_opener() -> urllib.request.OpenerDirector:
+    """An opener with handlers for http(s) alone: urlopen's default one also opens file://, ftp:// and data:.
+
+    UnknownHandler makes any other scheme raise "unknown url type"; without it the opener returns None.
+    """
+    opener = urllib.request.OpenerDirector()
+    for handler in (
+        urllib.request.UnknownHandler,
+        urllib.request.HTTPHandler,
+        urllib.request.HTTPSHandler,
+        urllib.request.HTTPDefaultErrorHandler,
+        urllib.request.HTTPRedirectHandler,
+        urllib.request.HTTPErrorProcessor,
+    ):
+        opener.add_handler(handler())
+    return opener
+
+
+HTTP_ONLY = _http_only_opener()
+
+
 def http(method: str, url: str, body: Any = None, timeout: float = 900) -> urllib.request.addinfourl:
     if urllib.parse.urlsplit(url).scheme not in ("http", "https"):
         raise ValueError(f"refusing a non-http(s) URL: {url!r}")
     data = None if body is None else json.dumps(body).encode()
     request = urllib.request.Request(url, data=data, method=method, headers={"Content-Type": "application/json"} if data else {})
-    return urllib.request.urlopen(request, timeout=timeout)
+    return HTTP_ONLY.open(request, timeout=timeout)
 
 
 def get_json(base: str, path: str) -> Any:
