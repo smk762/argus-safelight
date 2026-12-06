@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import urllib.error
 from pathlib import Path
 
 import pytest
@@ -113,6 +114,13 @@ def test_the_darkroom_url_must_be_http(url: str) -> None:
 def test_http_opens_nothing_but_http(url: str) -> None:
     with pytest.raises(ValueError):
         record_tape.http("GET", url)
+
+
+@pytest.mark.parametrize("url", ["file:///etc/passwd", "ftp://darkroom:8106/health", "data:,x"])
+def test_the_opener_has_no_handler_but_http(url: str) -> None:
+    # Behind the scheme check, so a URL that slipped past it still opens nothing.
+    with pytest.raises(urllib.error.URLError, match="unknown url type"):
+        record_tape.HTTP_ONLY.open(url, timeout=1)
 
 
 def test_an_http_darkroom_url_is_kept_without_its_trailing_slash() -> None:
