@@ -1,7 +1,7 @@
 // The opsec gate on images darkroom-sync imports beside darkroom's docs (scripts/darkroom-sync.mjs).
 import { describe, expect, it } from "vitest";
 
-import { imageProblems } from "../../scripts/darkroom-sync.mjs";
+import { imageProblems, relativeImages } from "../../scripts/darkroom-sync.mjs";
 
 const u32be = (n: number) => Buffer.from([n >>> 24, (n >>> 16) & 0xff, (n >>> 8) & 0xff, n & 0xff]);
 const u32le = (n: number) => Buffer.from([n & 0xff, (n >>> 8) & 0xff, (n >>> 16) & 0xff, n >>> 24]);
@@ -65,5 +65,16 @@ describe("the opsec gate on imported images", () => {
   it("refuses a raster in a format it does not read", () => {
     const bmp = Buffer.concat([Buffer.from("BM"), Buffer.alloc(60, 0xff)]);
     expect(imageProblems("docs/a.bmp", bmp)).toEqual(["docs/a.bmp: carries no format the gate reads (PNG, JPEG, GIF, WebP or SVG); refused, fix it in darkroom"]);
+  });
+});
+
+describe("relativeImages", () => {
+  it("skips a reference with no path or one that names a directory, which git cannot show as a file", () => {
+    const doc = "![a](?v=1) ![b](#top) ![c](./) ![d](docs/) ![e](docs/diagram.svg?v=2) <img src=\"./shot.png#x\">";
+    expect(relativeImages(doc).sort()).toEqual(["docs/diagram.svg", "shot.png"]);
+  });
+
+  it("still keeps only paths inside the repo", () => {
+    expect(relativeImages("![a](../secret.png) ![b](/etc/x.png) ![c](https://x.test/b.svg) ![d](img/ok.png)")).toEqual(["img/ok.png"]);
   });
 });

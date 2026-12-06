@@ -98,15 +98,19 @@ export function versionFromDescribe(describe) {
 }
 
 /** Relative images a doc references; remote ones (badges) are dropped at render, never fetched. */
-function relativeImages(markdown) {
+export function relativeImages(markdown) {
   const found = new Set();
   for (const match of markdown.matchAll(/!\[[^\]]*\]\(\s*<?([^)\s>]+)>?(?:\s+"[^"]*")?\s*\)/g)) found.add(match[1]);
   for (const match of markdown.matchAll(/<img[^>]*\ssrc=["']([^"']+)["']/gi)) found.add(match[1]);
   // Only paths inside the repo: `../` would read and write outside darkroom's checkout and `public/docs/darkroom/`.
   return [...found]
     .filter((src) => !/^[a-z][a-z0-9+.-]*:|^\/\/|^#/i.test(src))
-    .map((src) => posix.normalize(src.split(/[?#]/)[0]))
-    .filter((src) => !src.startsWith("../") && !src.startsWith("/"));
+    .map((src) => src.split(/[?#]/)[0])
+    // A reference with no path (`?v=1`) or one that names a directory (`./`, `docs/`) is no image to fetch; normalized,
+    // it would ask git for `HEAD:<dir>` and fail the pull with git's error instead of skipping it.
+    .filter((src) => src !== "")
+    .map((src) => posix.normalize(src))
+    .filter((src) => src !== "." && !src.endsWith("/") && !src.startsWith("../") && !src.startsWith("/"));
 }
 
 function gateOrThrow(label, text) {
