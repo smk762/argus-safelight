@@ -12,12 +12,13 @@ const PATTERNS = [
   ["link-local or unique-local IPv6 address", /\b(?:fe[89ab][0-9a-f]|f[cd][0-9a-f]{2})(?::[0-9a-f]{0,4}){2,7}(?![0-9a-f:])/gi],
   // A path that names a user. `~/.config/argus/suite.env` names no one and is where the suite's docs put shared
   // settings, so a bare `~/` is allowed, as in argus-cull's and argus-handbook's gates.
-  ["home directory path", /(?:\/home\/|\/Users\/|\/root\/)[\w.-]+/g],
+  ["home directory path", /(?:\/home\/|\/Users\/|\/root\/)[\w.-]+|\b[A-Za-z]:[\\/][Uu]sers[\\/][\w.-]+|~[A-Za-z_][\w.-]*\//g],
   ["server path", /\/(?:srv|mnt|media|var\/www)\/[\w.-]+/g],
   ["email address", /\b[\w.%+-]+@[\w-]+(?:\.[\w-]+)*\.[a-z]{2,}\b/gi],
-  // An ssh or scp target (`smk@dragon`, `smk@gpu-box:/data`) names a person and a machine with no dotted domain. A
-  // dotted host is an email address, above. A placeholder (`<user>@<GPU_HOST>`) has no word character either side.
-  ["user@host", /\b[\w.%+-]+@[a-z][\w-]*\b(?![.\w-])/gi],
+  // An ssh or scp target names a person and a machine: `smk@dragon`, `smk@gpu-box.lan1:/data`, `smk@203.0.113.5`,
+  // `smk@[2001:db8::5]`, or `smk@dragon.` ending a sentence. A host that reads as an email domain is left to the
+  // pattern above. A placeholder (`<user>@<GPU_HOST>`) has no word character before the @.
+  ["user@host", /\b[\w.%+-]+@(?![\w-]+(?:\.[\w-]+)*\.[a-z]{2,}\b)(?:\[[0-9a-f:.]+\]|[a-z0-9][\w-]*(?:\.[\w-]+)*)/gi],
 ];
 
 /** The private denylist, from the environment (a CI secret, never committed): one term per line or comma. */

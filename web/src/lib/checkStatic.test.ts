@@ -3,7 +3,7 @@
 import { spawnSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, relative } from "node:path";
 
 import { afterEach, describe, expect, it } from "vitest";
 
@@ -27,10 +27,16 @@ afterEach(() => {
   out = "";
 });
 
+const page = (head: string, body = "") => `<html><head><meta http-equiv="Content-Security-Policy" content="default-src 'self'"/>${head}</head><body>${body}</body></html>`;
+
 /** Writes an export holding this tape, runs the check on it, and returns what it reported. */
-function check(tape: { records: object[]; takes: string[] }, takes: Record<string, object> = {}) {
+function check(tape: { records: object[]; takes: string[] }, takes: Record<string, object> = {}, { pages = {}, outArg = (dir: string) => dir }: { pages?: Record<string, string>; outArg?: (dir: string) => string } = {}) {
   out = mkdtempSync(join(tmpdir(), "safelight-out-"));
-  writeFileSync(join(out, "index.html"), '<html><head><meta http-equiv="Content-Security-Policy" content="default-src \'self\'"/></head><body><h1>safelight</h1></body></html>');
+  writeFileSync(join(out, "index.html"), page('<link rel="canonical" href="https://safelight.example/"/>', "<h1>safelight</h1>"));
+  for (const [path, html] of Object.entries(pages)) {
+    mkdirSync(join(out, path, ".."), { recursive: true });
+    writeFileSync(join(out, path), html);
+  }
   writeFileSync(join(out, "_headers"), "/*\n");
   const root = join(out, "data-tape");
   mkdirSync(join(root, "takes"), { recursive: true });
@@ -38,7 +44,7 @@ function check(tape: { records: object[]; takes: string[] }, takes: Record<strin
   for (const [id, take] of Object.entries(takes)) writeFileSync(join(root, "takes", `${id}.json`), JSON.stringify(take));
   // No OPSEC_DENYLIST: a CI secret must not decide what this test sees.
   const env = { ...process.env, OPSEC_DENYLIST: "", NEXT_PUBLIC_SAFELIGHT_TAPE_URL: "" };
-  const run = spawnSync(process.execPath, [SCRIPT, out], { encoding: "utf8", env });
+  const run = spawnSync(process.execPath, [SCRIPT, outArg(out)], { encoding: "utf8", env });
   return { status: run.status, problems: run.stderr.split("\n").slice(1).map((line) => line.trim()).filter(Boolean), stderr: run.stderr };
 }
 
@@ -86,5 +92,31 @@ describe("check-static's tape check", () => {
     const run = check({ records: [record], takes: [] });
     expect(run.status).toBe(1);
     expect(run.problems).toEqual(["m1 is blocked but its user_prompt is not withheld", "m1 is blocked but its final_prompt is not withheld"]);
+  });
+});
+
+describe("check-static's page checks", () => {
+  const tape = { records: [], takes: [] };
+  const pages = {
+    "404.html": page("", "<h1>Not found</h1>"),
+    "history/index.html": page('<link rel="canonical" href="https://safelight.example/history/"/>'),
+  };
+
+  it.each([["out/", (dir: string) => `${dir}/`], ["./out", (dir: string) => `./${relative(process.cwd(), dir)}`]])("reads page paths the same when the export is named %s", (_name, outArg) => {
+    const run = check(tape, {}, { pages, outArg });
+    expect(run.stderr).toBe("");
+    expect(run.status).toBe(0);
+  });
+
+  it("finds a link to darkroom on a docs page in any quote style, and lets prose name the port", () => {
+    const run = check(tape, {}, {
+      pages: {
+        "docs/index.html": page('<link rel="canonical" href="https://safelight.example/docs/"/>', "<p>darkroom listens on :8106</p><a href='http://localhost:8106/docs'>single</a><img src=http://localhost:8106/x.png>"),
+      },
+    });
+    expect(run.status).toBe(1);
+    expect(run.problems).toEqual([expect.stringMatching(/docs\/index\.html references darkroom \(:8106\)$/)]);
+    const prose = check(tape, {}, { pages: { "docs/index.html": page('<link rel="canonical" href="https://safelight.example/docs/"/>', "<p>darkroom listens on :8106</p>") } });
+    expect(prose.stderr).toBe("");
   });
 });

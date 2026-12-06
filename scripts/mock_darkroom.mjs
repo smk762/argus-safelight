@@ -698,10 +698,10 @@ async function readBody(req) {
 const sorted = () => [...records.values()].sort((a, b) => (a.created_at < b.created_at ? 1 : -1));
 
 const server = createServer(async (req, res) => {
-  const origin = req.headers.origin;
-  if (origin) {
-    res.setHeader("Access-Control-Allow-Origin", origin);
-    res.setHeader("Vary", "Origin");
+  // A literal origin: the mock serves fixture data with no cookie or credential, so any page may read it, and no
+  // request header decides what CORS allows.
+  if (req.headers.origin) {
+    res.setHeader("Access-Control-Allow-Origin", "*");
     res.setHeader("Access-Control-Allow-Methods", "GET, POST, DELETE, OPTIONS");
     res.setHeader("Access-Control-Allow-Headers", "Content-Type");
   }
