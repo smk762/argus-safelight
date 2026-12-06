@@ -6,6 +6,10 @@ Safelight follows argus-darkroom's `dev` branch at a recorded commit (`web/schem
 
 ## [Unreleased]
 
+### Changed
+
+- CI calls argus-ci at its `v1.0.0` release, pinned by commit SHA, instead of the moving `@v1` tag; Dependabot proposes each later argus-ci release as a PR.
+
 ## [0.4.0] - 2026-12-03
 
 Checked against argus-darkroom `dev` @ `09cb31c` (`0.1.4.dev114+g09cb31c`).
