@@ -2,7 +2,8 @@ name: Darkroom drift
 
 # Keeps the docs, wire types and fixture at argus-darkroom's dev HEAD. When dev
 # has moved past the commit in web/schema/pins.json, this pulls it (through the
-# opsec gate), re-records the fixture, and opens a pull request into dev. A pull
+# opsec gate), re-records the fixture, and opens a pull request into dev, closing
+# the older sync pull request it supersedes. A pull
 # the gate refuses, or one that cannot run, opens an issue instead.
 #
 # A pull request opened with GITHUB_TOKEN does not start other workflows, so this
@@ -101,6 +102,32 @@ jobs:
             echo "Opened with GITHUB_TOKEN, so CI has not run on this PR: push to the branch, or close and reopen it, before merging."
           } > "$RUNNER_TEMP/body.md"
           gh pr create --base dev --head "$branch" --title "Sync to argus-darkroom dev @ $SHORT" --body-file "$RUNNER_TEMP/body.md"
+
+      # One sync PR at a time: an older one is stale once darkroom moves again, or once dev already carries its HEAD.
+      # A PR someone has pushed to stays open, so their fixes aren't closed with it.
+      - name: Close the sync pull requests this run supersedes
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CURRENT: ${{ steps.diff.outputs.moved == 'true' && format('sync/darkroom-{0}', steps.diff.outputs.short) || '' }}
+          BOT: 41898282+github-actions[bot]@users.noreply.github.com
+        run: |
+          if [ -n "$CURRENT" ]; then
+            current=$(gh pr list --state open --head "$CURRENT" --json number --jq '.[0].number // empty')
+            note="Superseded by #$current, which syncs a newer darkroom \`dev\`."
+            [ -n "$current" ] || { echo "No open PR for $CURRENT; leaving the others."; exit 0; }
+          else
+            note="\`dev\` already carries argus-darkroom's \`dev\` HEAD, so this sync is no longer needed."
+          fi
+          gh pr list --state open --base dev --limit 20 --json number,headRefName,commits \
+            --jq '.[] | select((.headRefName | startswith("sync/darkroom-")) and .headRefName != $ENV.CURRENT)
+                 | "\(.number) \(.headRefName) \(all(.commits[].authors[]; .email == $ENV.BOT))"' |
+          while read -r number branch botonly; do
+            if [ "$botonly" != "true" ]; then
+              echo "#$number ($branch) has commits from someone else; leaving it open."
+              continue
+            fi
+            gh pr close "$number" --delete-branch --comment "$note"
+          done
 
       - name: Report a pull that failed
         if: failure() && steps.pull.outcome == 'failure'
