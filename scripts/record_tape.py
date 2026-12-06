@@ -54,6 +54,7 @@ import shutil
 import sys
 import tempfile
 import urllib.error
+import urllib.parse
 import urllib.request
 from datetime import datetime, timezone
 from pathlib import Path
@@ -487,7 +488,17 @@ def sample(args: argparse.Namespace) -> None:
 # ---------------------------------------------------------------- live
 
 
+def darkroom_url(value: str) -> str:
+    """The --darkroom base URL: http or https only, since urllib would also open file:// and others."""
+    parsed = urllib.parse.urlsplit(value)
+    if parsed.scheme not in ("http", "https") or not parsed.netloc:
+        raise argparse.ArgumentTypeError(f"--darkroom must be an http(s) URL, not {value!r}")
+    return value.rstrip("/")
+
+
 def http(method: str, url: str, body: Any = None, timeout: float = 900) -> urllib.request.addinfourl:
+    if urllib.parse.urlsplit(url).scheme not in ("http", "https"):
+        raise ValueError(f"refusing a non-http(s) URL: {url!r}")
     data = None if body is None else json.dumps(body).encode()
     request = urllib.request.Request(url, data=data, method=method, headers={"Content-Type": "application/json"} if data else {})
     return urllib.request.urlopen(request, timeout=timeout)
@@ -673,7 +684,7 @@ def main() -> None:
         command.add_argument("--out", default=os.environ.get("SAFELIGHT_TAPE_DIR") or DEFAULT_OUT)
         command.add_argument("--note", default=None)
     sub.choices["sample"].set_defaults(run=sample)
-    sub.choices["live"].add_argument("--darkroom", required=True)
+    sub.choices["live"].add_argument("--darkroom", required=True, type=darkroom_url)
     sub.choices["live"].add_argument("--takes", required=True, help="JSON list of generate requests, in recording order")
     sub.choices["live"].add_argument("--darkroom-commit", default=None)
     sub.choices["live"].add_argument("--allow-mock", action="store_true")
