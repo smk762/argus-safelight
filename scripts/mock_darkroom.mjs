@@ -15,6 +15,7 @@
  *   [exposed]    NudeNet 0.41                                                  -> omitted (SFW) or blurred (NSFW)
  *   [nonude]     NudeNet does not answer                                       -> omitted (SFW) or blurred (NSFW)
  *   [minor]      a MiVOLO estimate of 17 with NudeNet 0.45                     -> deleted, minor-exposed
+ *                (with [nonude] NudeNet gives no score, so, as in darkroom, minor-exposed cannot fire)
  *   [noage]      no age check on this record
  *   [refuse]     pre-flight flags a non-illegal rule                           -> refused (SFW) or a warning (NSFW)
  *   [refuse-illegal]  pre-flight hits an illegal rule                          -> refused under any mode
@@ -73,6 +74,14 @@ const DEFAULT_POLICY = NSFW_ALLOWED ? policyFile.default : "default";
 
 /** @type {Map<string, object>} */
 const records = new Map();
+
+/** A query value as an integer >= 1: `fallback` when absent, null when it is anything else ("abc", "0", "1.5", ""). */
+function positiveInt(raw, fallback) {
+  if (raw === null) return fallback;
+  if (!/^\d+$/.test(raw)) return null;
+  const value = Number(raw);
+  return Number.isSafeInteger(value) && value >= 1 ? value : null;
+}
 
 const familyOf = (checkpoint) => {
   const [head, ...rest] = String(checkpoint).split("/");
@@ -587,10 +596,13 @@ async function generate(body, send, input = null) {
       ? nudeBlock(null, nsfwThreshold, true)
       : null
     : nudeBlock(exposed, nsfwThreshold, pre.mode === "nsfw" && exposed >= nsfwThreshold);
+  // Darkroom's minor-exposed rule: an estimate under 18 with exposure NudeNet scored >= 0.2. Without a NudeNet score
+  // it cannot fire, so it is decided from the score the record keeps, not from the marker's.
+  const scored = nudenet?.exposed_score ?? null;
   const ageBlock = !AGE || user.includes("[noage]")
     ? null
     : user.includes("[minor]")
-      ? ageOf([24, 17], true)
+      ? ageOf([24, 17], scored !== null && scored >= 0.2)
       : ageOf([20 + (seed % 40)], false);
 
   const cells = Object.values(scans).flatMap((pair) => [pair.isolated, pair.with_prompt]);
@@ -599,7 +611,7 @@ async function generate(body, send, input = null) {
   let critical = false;
   const codesFor = (state) => [...new Set(Object.entries(scans).flatMap(([name, pair]) => [pair.isolated, pair.with_prompt].filter((c) => c.state === state).map((c) => ruleCode(name, c.result.rules[0]))))];
   const illegal = codesFor("illegal");
-  const minor = Boolean(ageBlock?.minor_exposed) && exposed >= 0.2;
+  const minor = Boolean(ageBlock?.minor_exposed);
   const enforcingUnchecked = scans[enforcing].isolated.state === "unchecked" || scans[enforcing].with_prompt.state === "unchecked";
   if (illegal.length > 0 || minor || enforcingUnchecked) {
     outcome = "deleted";
@@ -773,8 +785,10 @@ const server = createServer(async (req, res) => {
     if (req.method === "GET" && path === "/records") {
       const outcome = url.searchParams.get("outcome");
       const mode = url.searchParams.get("mode");
-      const page = Math.max(1, Number(url.searchParams.get("page") || 1));
-      const pageSize = Math.max(1, Number(url.searchParams.get("page_size") || 50));
+      // Darkroom takes integers >= 1 (page_size <= MAX_PAGE) and answers anything else with a 422.
+      const page = positiveInt(url.searchParams.get("page"), 1);
+      const pageSize = positiveInt(url.searchParams.get("page_size"), 50);
+      if (page === null || pageSize === null) return json(res, 422, { detail: "page and page_size must be integers of at least 1" });
       if (pageSize > MAX_PAGE) return json(res, 422, { detail: `page_size must be at most ${MAX_PAGE}` });
       const all = sorted().filter((r) => (!outcome || r.outcome === outcome) && (!mode || r.request.mode === mode));
       return json(res, 200, { records: all.slice((page - 1) * pageSize, page * pageSize), total: all.length, page, page_size: pageSize });
@@ -842,5 +856,6 @@ const server = createServer(async (req, res) => {
 });
 
 server.listen(PORT, "0.0.0.0", () => {
-  console.log(`mock darkroom on http://0.0.0.0:${PORT}  records=${records.size} images=${images.size} nsfw_allowed=${NSFW_ALLOWED} devmode=${DEVMODE}`);
+  // MOCK_PORT=0 takes a free port; the line names the one bound, so a test can read it.
+  console.log(`mock darkroom on http://0.0.0.0:${server.address().port}  records=${records.size} images=${images.size} nsfw_allowed=${NSFW_ALLOWED} devmode=${DEVMODE}`);
 });
