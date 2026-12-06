@@ -74,6 +74,8 @@ jobs:
           curl -sf 'localhost:8106/records?page_size=100' | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{const n=JSON.parse(s).total;if(n<12)throw new Error("expected the fixture, got "+n)})'
           curl -sf -o /dev/null localhost:8106/image/fx-passed
           test "$(curl -s -o /dev/null -w '%{http_code}' localhost:8106/image/fx-deleted-illegal)" = 404
+          # CORS is a literal, never the request's Origin echoed back.
+          curl -s -D - -o /dev/null -H 'Origin: http://elsewhere.example' localhost:8106/health | grep -qi '^access-control-allow-origin: \*'
 
   # Property-based UI testing (Bombadil) through argus-ci's reusable bombadil.yml (argus-ci#12):
   # drives a browser around the static demo (the committed tape, no darkroom) at random for 3
