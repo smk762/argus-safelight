@@ -29,10 +29,13 @@ jobs:
       (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push')
     runs-on: ubuntu-latest
     timeout-minutes: 20
-    # On the job, so a skipped run never cancels a deploy.
+    # On the job, so a skipped run never cancels a deploy. Keyed on the target, not github.ref, which a workflow_run
+    # sets to the default branch whatever branch CI ran on: a release tag is production, and every release queues
+    # behind the one uploading rather than cancelling it; anything else is its branch's staging deploy, which a newer
+    # commit on that branch supersedes.
     concurrency:
-      group: pages-${{ github.ref }}
-      cancel-in-progress: true
+      group: pages-${{ startsWith(github.ref, 'refs/tags/') && 'production' || github.event.workflow_run.head_branch || github.ref_name }}
+      cancel-in-progress: ${{ !startsWith(github.ref, 'refs/tags/') }}
     steps:
       - id: plan
         uses: smk762/argus-ci/.github/actions/pages-deploy@9e68932e22d7dcaba7c0536e2385d20e6abcfdc0 # v1.0.0
