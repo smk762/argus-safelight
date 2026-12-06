@@ -9,6 +9,15 @@ Safelight follows argus-darkroom's `dev` branch at a recorded commit (`web/schem
 ### Changed
 
 - CI calls argus-ci at its `v1.0.0` release, pinned by commit SHA, instead of the moving `@v1` tag; Dependabot proposes each later argus-ci release as a PR.
+- Dependabot waits 7 days after a release before proposing it.
+- The demo deploy's concurrency group is keyed on its target (production for a release tag, else the branch) rather than `github.ref`, which a `workflow_run` sets to the default branch; a release deploy queues instead of being cancelled mid-upload.
+- `record_tape.py` opens darkroom through an opener with http(s) handlers alone, so no other scheme can be opened even past the URL check.
+
+### Fixed
+
+- The mock answers a `page` or `page_size` that is not an integer of at least 1 with a 422, as darkroom does, instead of a 200 with null paging.
+- The mock decides `minor-exposed` from the NudeNet score it records: with NudeNet down (`[nonude]`, `MOCK_NUDENET=0`) the rule can't fire, as in darkroom.
+- `make sync` skips a doc's image reference with no path (`?v=1`) or one naming a directory, instead of failing the pull on git's error.
 
 ## [0.4.0] - 2026-12-03
 
