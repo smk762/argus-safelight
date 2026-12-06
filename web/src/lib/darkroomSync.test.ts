@@ -3,9 +3,34 @@ import { describe, expect, it } from "vitest";
 
 import { imageProblems } from "../../scripts/darkroom-sync.mjs";
 
-describe("the opsec gate on imported images", () => {
-  const png = (...chunks: string[]) => Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0xff, 0xfe]), ...chunks.map((chunk) => Buffer.from(chunk))]);
+const u32be = (n: number) => Buffer.from([n >>> 24, (n >>> 16) & 0xff, (n >>> 8) & 0xff, n & 0xff]);
+const u32le = (n: number) => Buffer.from([n & 0xff, (n >>> 8) & 0xff, (n >>> 16) & 0xff, n >>> 24]);
+const u16be = (n: number) => Buffer.from([n >>> 8, n & 0xff]);
 
+/** A PNG laid out chunk by chunk (the gate reads the layout, not the CRCs). */
+const png = (...chunks: [string, string | Buffer][]) =>
+  Buffer.concat([
+    Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
+    ...[["IHDR", Buffer.alloc(13)] as [string, Buffer], ...chunks, ["IEND", ""] as [string, string]].flatMap(([type, data]) => [u32be(Buffer.from(data).length), Buffer.from(type), Buffer.from(data), Buffer.alloc(4)]),
+  ]);
+/** A JPEG: SOI, the given segments, then a scan whose entropy-coded bytes the gate must not read. */
+const jpeg = (...segments: [number, string][]) =>
+  Buffer.concat([Buffer.from([0xff, 0xd8]), ...segments.flatMap(([marker, data]) => [Buffer.from([0xff, marker]), u16be(data.length + 2), Buffer.from(data, "latin1")]), Buffer.from([0xff, 0xda, 0x00, 0x02]), Buffer.from("Exif\0\0 COM"), Buffer.from([0xff, 0xd9])]);
+/** A one-pixel GIF with no colour tables, with these extensions (label, data) ahead of the image. */
+const gif = (...extensions: [number, string][]) =>
+  Buffer.concat([
+    Buffer.from("GIF89a"),
+    Buffer.from([1, 0, 1, 0, 0x00, 0, 0]),
+    ...extensions.flatMap(([label, data]) => [Buffer.from([0x21, label, data.length]), Buffer.from(data, "latin1"), Buffer.from([0])]),
+    Buffer.from([0x2c, 0, 0, 0, 0, 1, 0, 1, 0, 0x00, 0x02, 0x02, 0x44, 0x01, 0x00]),
+    Buffer.from([0x3b]),
+  ]);
+const webp = (...chunks: [string, string][]) => {
+  const body = Buffer.concat(chunks.flatMap(([type, data]) => [Buffer.from(type), u32le(data.length), Buffer.from(data), Buffer.alloc(data.length & 1)]));
+  return Buffer.concat([Buffer.from("RIFF"), u32le(4 + body.length), Buffer.from("WEBP"), body]);
+};
+
+describe("the opsec gate on imported images", () => {
   it("gates an SVG's text like a doc's", () => {
     const svg = Buffer.from('<svg xmlns="http://www.w3.org/2000/svg"><text>/home/someone/shot.png on 192.168.1.20</text></svg>');
     expect(imageProblems("docs/diagram.svg", svg)).toEqual([
@@ -15,9 +40,30 @@ describe("the opsec gate on imported images", () => {
     expect(imageProblems("docs/diagram.svg", Buffer.from("<svg/>"))).toEqual([]);
   });
 
-  it("refuses a raster that carries EXIF or XMP, and passes one that carries neither", () => {
-    expect(imageProblems("docs/a.png", png("IDAT"))).toEqual([]);
-    expect(imageProblems("docs/a.png", png("eXIf", "IDAT"))).toEqual(["docs/a.png: carries EXIF metadata; strip it in darkroom"]);
-    expect(imageProblems("docs/a.jpg", png("Exif\0\0", "<x:xmpmeta"))).toEqual(["docs/a.jpg: carries EXIF metadata; strip it in darkroom", "docs/a.jpg: carries XMP metadata; strip it in darkroom"]);
+  it("passes a clean raster in every format it reads, even when its pixel data holds a metadata marker", () => {
+    expect(imageProblems("docs/a.png", png(["IDAT", "eXIf Exif\0\0 tEXt <x:xmpmeta"]))).toEqual([]);
+    expect(imageProblems("docs/a.jpg", jpeg([0xe0, "JFIF\0"]))).toEqual([]);
+    expect(imageProblems("docs/a.gif", gif([0xff, "NETSCAPE2.0\x03\x01\x00\x00"]))).toEqual([]);
+    expect(imageProblems("docs/a.webp", webp(["VP8L", "EXIF XMP "]))).toEqual([]);
+  });
+
+  it("refuses EXIF and XMP in each format", () => {
+    expect(imageProblems("docs/a.png", png(["eXIf", "MM\0*"], ["IDAT", "x"]))).toEqual(["docs/a.png: carries a PNG eXIf chunk; refused, fix it in darkroom"]);
+    expect(imageProblems("docs/a.jpg", jpeg([0xe1, "Exif\0\0MM"]))).toEqual(["docs/a.jpg: carries JPEG EXIF; refused, fix it in darkroom"]);
+    expect(imageProblems("docs/a.webp", webp(["VP8L", "x"], ["XMP ", "<x:xmpmeta/>"]))).toEqual(["docs/a.webp: carries a WebP XMP chunk; refused, fix it in darkroom"]);
+  });
+
+  it("refuses the text chunks and comments a raster can carry", () => {
+    expect(imageProblems("docs/a.png", png(["tEXt", "Author\0someone"], ["iTXt", "Comment\0\0\0\0\0hi"], ["IDAT", "x"]))).toEqual([
+      "docs/a.png: carries a PNG tEXt chunk; refused, fix it in darkroom",
+      "docs/a.png: carries a PNG iTXt chunk; refused, fix it in darkroom",
+    ]);
+    expect(imageProblems("docs/a.gif", gif([0xfe, "made on gpu-box"]))).toEqual(["docs/a.gif: carries a GIF comment; refused, fix it in darkroom"]);
+    expect(imageProblems("docs/a.jpg", jpeg([0xfe, "made on gpu-box"]))).toEqual(["docs/a.jpg: carries a JPEG comment; refused, fix it in darkroom"]);
+  });
+
+  it("refuses a raster in a format it does not read", () => {
+    const bmp = Buffer.concat([Buffer.from("BM"), Buffer.alloc(60, 0xff)]);
+    expect(imageProblems("docs/a.bmp", bmp)).toEqual(["docs/a.bmp: carries no format the gate reads (PNG, JPEG, GIF, WebP or SVG); refused, fix it in darkroom"]);
   });
 });

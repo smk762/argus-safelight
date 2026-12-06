@@ -82,6 +82,39 @@ describe("the opsec gate", () => {
     ]);
   });
 
+  it("refuses a user@ a public IP address, an IPv6 literal included", () => {
+    const hits = opsecHits("scp out smk@203.0.113.5:/data\nssh smk@[2001:db8::5]\n");
+    expect(hits.map((hit) => [hit.line, hit.kind, hit.match])).toEqual([
+      [1, "user@host", "smk@203.0.113.5"],
+      [2, "user@host", "smk@[2001:db8::5]"],
+    ]);
+  });
+
+  it("refuses a dotted user@host whose last label has a digit", () => {
+    const hits = opsecHits("ssh smk@gpu-box.lan1\nssh smk@dragon.h1:/data\n");
+    expect(hits.map((hit) => [hit.line, hit.kind, hit.match])).toEqual([
+      [1, "user@host", "smk@gpu-box.lan1"],
+      [2, "user@host", "smk@dragon.h1"],
+    ]);
+  });
+
+  it("refuses a user@host that ends a sentence or a line with a period", () => {
+    const hits = opsecHits("Log in as smk@dragon. Then run it.\nssh smk@gpu-box.\n");
+    expect(hits.map((hit) => [hit.line, hit.kind, hit.match])).toEqual([
+      [1, "user@host", "smk@dragon"],
+      [2, "user@host", "smk@gpu-box"],
+    ]);
+  });
+
+  it("refuses a Windows or ~user home directory, and still passes a bare ~/", () => {
+    const hits = opsecHits("C:\\Users\\smk\\models\nC:/Users/smk/models\n~smk/models\n~/.config/argus/suite.env\n");
+    expect(hits.map((hit) => [hit.line, hit.kind])).toEqual([
+      [1, "home directory path"],
+      [2, "home directory path"],
+      [3, "home directory path"],
+    ]);
+  });
+
   it("matches the private denylist without echoing the term", () => {
     const hits = opsecHits("hosted on Secret-Box today", ["secret-box"]);
     expect(hits).toEqual([{ kind: "denylisted term", match: "(withheld)", line: 1 }]);

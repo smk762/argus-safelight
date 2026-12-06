@@ -14,7 +14,7 @@
 //
 //   node scripts/check-static.mjs [outDir]   (run by `npm run build:pages`)
 import { existsSync, readdirSync, readFileSync } from "node:fs";
-import { join } from "node:path";
+import { join, relative, sep } from "node:path";
 import { pathToFileURL } from "node:url";
 
 import { denylistFromEnv, opsecHits } from "./opsec.mjs";
@@ -46,6 +46,9 @@ function withheldProblems(record, where) {
   }
   return problems;
 }
+
+/** A file's path in the export as the site serves it ("/docs/index.html"), however `out` was written (out/, ./out). */
+export const pagePath = (out, file) => `/${relative(out, file).split(sep).join("/")}`;
 
 /** Every problem with the tape in `root` (the exported data-tape directory). */
 export function tapeProblems(root, denylist = []) {
@@ -113,13 +116,14 @@ function main() {
   for (const file of files.filter((f) => f.endsWith(".html"))) {
     const html = readFileSync(file, "utf8");
     if (!html.includes('http-equiv="Content-Security-Policy"')) problems.push(`${file} has no CSP <meta>`);
-    const port = file.startsWith(join(out, "docs")) ? /(?:href|src)="[^"]*:8106/ : /:8106/;
+    // A link or source in any quote style, or none; prose on a docs page may still name the port.
+    const port = /^\/docs(?:\/|\.html$)/.test(pagePath(out, file)) ? /\b(?:href|src|srcset|action|formaction|poster|data)\s*=\s*(?:"[^"]*|'[^']*|[^\s"'>]*):8106/i : /:8106/;
     if (port.test(html)) problems.push(`${file} references darkroom (:8106)`);
   }
   if (!existsSync(join(out, "_headers"))) problems.push("no _headers file");
   for (const file of files.filter((f) => f.endsWith(".html"))) {
     const canonical = readFileSync(file, "utf8").match(/<link rel="canonical" href="([^"]+)"/)?.[1];
-    const rel = file.slice(out.length).replace(/\\/g, "/");
+    const rel = pagePath(out, file);
     if (rel === "/404.html" || rel.startsWith("/_not-found")) {
       if (canonical) problems.push(`${file} claims a canonical (${canonical})`);
     } else if (canonical && new URL(canonical).pathname !== rel.replace(/index\.html$/, "").replace(/\.html$/, "/")) {
