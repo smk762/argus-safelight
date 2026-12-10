@@ -2,8 +2,8 @@
   "darkroom": {
     "repo": "smk762/argus-darkroom",
     "branch": "dev",
-    "commit": "09cb31c1174642d5cbe86abd70116575f9096212",
-    "version": "0.1.4.dev114+g09cb31c",
+    "commit": "0b7b403683653c4d18e103ac7034af267d34381d",
+    "version": "0.1.4.dev154+g0b7b403",
     "pypi": "argus-darkroom",
     "schema": {
       "path": "schema/darkroom-wire.schema.json",
