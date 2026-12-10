@@ -34,4 +34,5 @@ Test names are quoted so they survive line moves.
 | A path, private address or email on a tape, an unfiltered `/models` key, or a leak echoed to a log | `test_record_tape.py` (CI `scripts`); `check-static.mjs` |
 | A failed recording destroying the last tape | `test_record_tape.py` "test_a_failed_recording_leaves_the_last_tape" |
 | A write from the static demo | `static.test.ts` "makes no write" |
+| Compose publishing a port on every interface: each `ports:` entry binds `${SAFELIGHT_BIND:-127.0.0.1}` | `test_compose_bind.py` (CI `scripts`) |
 | Edit `web/vendor/dh` | CI `dh-shared`, `make shared-check`; `shared.test.ts` "serves the vendored script unchanged" |

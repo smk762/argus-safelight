@@ -8,6 +8,7 @@ Safelight follows argus-darkroom's `dev` branch at a recorded commit (`web/schem
 
 ### Changed
 
+- **Compose publishes on `SAFELIGHT_BIND`, `127.0.0.1` by default**, for both safelight and the mock, instead of every interface. **Upgrading:** to open the page from another machine, set `SAFELIGHT_BIND` in `.env` to this host's LAN address (not `0.0.0.0`) and recreate with `docker compose up -d`.
 - CI calls argus-ci at its `v1.0.0` release, pinned by commit SHA, instead of the moving `@v1` tag; Dependabot proposes each later argus-ci release as a PR.
 - Dependabot waits 7 days after a release before proposing it.
 - The demo deploy's concurrency group is keyed on its target (production for a release tag, else the branch) rather than `github.ref`, which a `workflow_run` sets to the default branch; a release deploy queues instead of being cancelled mid-upload.
