@@ -12,7 +12,9 @@ services:
     environment:
       - PORT=${PORT:-3097}
     ports:
-      - "${PORT:-3097}:${PORT:-3097}"
+      # SAFELIGHT_BIND: the host address both ports publish on. Loopback unless
+      # .env names this host's LAN address; never 0.0.0.0.
+      - "${SAFELIGHT_BIND:-127.0.0.1}:${PORT:-3097}:${PORT:-3097}"
     depends_on:
       mock-darkroom:
         condition: service_started
@@ -38,5 +40,5 @@ services:
       - MOCK_NUDENET=${MOCK_NUDENET-1}
       - MOCK_AGE=${MOCK_AGE-1}
     ports:
-      - "${MOCK_PORT:-8106}:8106"
+      - "${SAFELIGHT_BIND:-127.0.0.1}:${MOCK_PORT:-8106}:8106"
     restart: unless-stopped
