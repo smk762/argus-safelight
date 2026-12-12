@@ -1,4 +1,4 @@
-// Generated from smk762/argus-darkroom@92184f7 (0.1.4.dev166+g92184f7) schema/darkroom-wire.schema.json.
+// Generated from smk762/argus-darkroom@56d44e1 (0.1.4.dev170+g56d44e1) schema/darkroom-wire.schema.json.
 // Do not edit: run `make sync` (or `npm run darkroom:pull`) to move to darkroom's dev HEAD.
 
 export interface DarkroomWire {
