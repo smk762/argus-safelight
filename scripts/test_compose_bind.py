@@ -23,8 +23,12 @@ def port_entries(text: str) -> list[str]:
     parsed: set[int] = set()
     # Indents are `[ \t]*`, not `\s*`: `\s` also matches a newline, which would end a block early.
     for block in re.finditer(r"^([ \t]*)ports:[ \t]*\n((?:\1[ \t]+-.*\n|[ \t]*#.*\n|[ \t]*\n)+)", text, re.MULTILINE):
-        parsed.add(block.end(1))
-        entries += [m.group(1).strip() for m in re.finditer(r"^\s+-\s*(.+?)\s*(?:#.*)?$", block.group(2), re.MULTILINE)]
+        items = [m.group(1).strip() for m in re.finditer(r"^\s+-\s*(.+?)\s*(?:#.*)?$", block.group(2), re.MULTILINE)]
+        # Only comments or blank lines under the key: its list, if any, is one this pattern can't read (at the key's
+        # own indent, say), so the key stays unparsed and raises below rather than passing with nothing checked.
+        if items:
+            parsed.add(block.end(1))
+            entries += items
     for key in re.finditer(r"^[ \t]*[\"']?(ports)[\"']?[ \t]*:.*$", text, re.MULTILINE):
         if key.start(1) not in parsed:
             raise ValueError(f"unparsed ports key, write it as a block list: {key.group(0).strip()}")
@@ -50,6 +54,14 @@ class ComposeBind(unittest.TestCase):
         ):
             with self.subTest(text=text):
                 self.assertEqual(port_entries(text), ['"1:1"', '"9000:9000"'])
+
+    def test_a_list_at_the_keys_own_indent_is_refused_not_skipped(self) -> None:
+        for text in (
+            'services:\n  a:\n    ports:\n\n    - "0.0.0.0:8080:80"\n',
+            'services:\n  a:\n    ports:\n    # note\n    - "0.0.0.0:8080:80"\n',
+        ):
+            with self.subTest(text=text), self.assertRaises(ValueError):
+                port_entries(text)
 
     def test_an_inline_ports_list_is_refused_not_skipped(self) -> None:
         for line in ('ports: ["0.0.0.0:8080:80"]', "ports: [8080:80]", "ports: []", '"ports": ["8080:80"]', "ports:"):
