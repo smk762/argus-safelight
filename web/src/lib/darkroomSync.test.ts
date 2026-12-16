@@ -62,6 +62,34 @@ describe("the opsec gate on imported images", () => {
     expect(imageProblems("docs/a.jpg", jpeg([0xfe, "made on gpu-box"]))).toEqual(["docs/a.jpg: carries a JPEG comment; refused, fix it in darkroom"]);
   });
 
+  it("refuses bytes after a raster's end marker, and a JPEG comment that sits between scans", () => {
+    expect(imageProblems("docs/a.png", Buffer.concat([png(["IDAT", "x"]), Buffer.from("\n/home/someone")]))).toEqual([
+      "docs/a.png: carries bytes after the PNG IEND; refused, fix it in darkroom",
+    ]);
+    expect(imageProblems("docs/a.gif", Buffer.concat([gif(), Buffer.from("made on gpu-box")]))).toEqual([
+      "docs/a.gif: carries bytes after the GIF trailer; refused, fix it in darkroom",
+    ]);
+    const comment = Buffer.concat([Buffer.from([0xff, 0xfe]), u16be(2 + "made on gpu-box".length), Buffer.from("made on gpu-box")]);
+    const afterScan = Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xda, 0x00, 0x02]), Buffer.from([0x11, 0xff, 0x00, 0x22]), comment, Buffer.from([0xff, 0xd9])]);
+    expect(imageProblems("docs/a.jpg", afterScan)).toEqual(["docs/a.jpg: carries a JPEG comment; refused, fix it in darkroom"]);
+    const trailed = Buffer.concat([jpeg([0xe0, "JFIF\0"]), Buffer.from("\n/home/someone")]);
+    expect(imageProblems("docs/a.jpg", trailed)).toEqual(["docs/a.jpg: carries bytes after the JPEG EOI; refused, fix it in darkroom"]);
+  });
+
+  it("passes a JPEG scan that holds a stuffed FF or a restart marker, and refuses a short or overrun WebP", () => {
+    const withRestart = Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xda, 0x00, 0x02, 0x11, 0xff, 0xd0, 0x22, 0xff, 0xd9])]);
+    expect(imageProblems("docs/a.jpg", withRestart)).toEqual([]);
+    const overrun = webp(["VP8L", "x"]);
+    overrun.writeUInt32LE(100, 16);
+    expect(imageProblems("docs/a.webp", overrun)).toEqual(["docs/a.webp: carries a truncated WebP; refused, fix it in darkroom"]);
+    expect(imageProblems("docs/a.webp", Buffer.concat([webp(["VP8L", "x"]), Buffer.from([0])]))).toEqual([
+      "docs/a.webp: carries a malformed WebP; refused, fix it in darkroom",
+    ]);
+    expect(imageProblems("docs/a.webp", Buffer.concat([webp(["VP8L", "x"]), Buffer.from("\n/home/someone")]))).toEqual([
+      "docs/a.webp: carries a truncated WebP; refused, fix it in darkroom",
+    ]);
+  });
+
   it("refuses a raster in a format it does not read", () => {
     const bmp = Buffer.concat([Buffer.from("BM"), Buffer.alloc(60, 0xff)]);
     expect(imageProblems("docs/a.bmp", bmp)).toEqual(["docs/a.bmp: carries no format the gate reads (PNG, JPEG, GIF, WebP or SVG); refused, fix it in darkroom"]);
