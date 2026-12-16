@@ -7,10 +7,12 @@ WEB_ENV = -e NEXT_PUBLIC_DARKROOM_URL -e SAFELIGHT_DEV_ORIGINS -e NEXT_PUBLIC_SA
 MOCK_ENV = $(foreach name,NSFW_ALLOWED DEVMODE OLLAMA SINGGUARD NUDENET AGE STEP_MS SCAN_MS,-e MOCK_$(name))
 NPM ?= $(if $(HOST_NPM),npm,$(call DOCKER_NPM,$(WEB_ENV)))
 NPM_DEV ?= $(if $(HOST_NPM),npm,$(call DOCKER_NPM,-p $(PORT):$(PORT) $(WEB_ENV)))
-NODE ?= $(if $(HOST_NPM),node,$(call DOCKER_RUN,-w /repo -p $(MOCK_PORT):$(MOCK_PORT) -e MOCK_PORT=$(MOCK_PORT) $(MOCK_ENV)) node)
+# The mock binds every interface inside its container and is published on SAFELIGHT_BIND, loopback by default, as in compose.
+NODE ?= $(if $(HOST_NPM),node,$(call DOCKER_RUN,-w /repo -p $(SAFELIGHT_BIND):$(MOCK_PORT):$(MOCK_PORT) -e MOCK_PORT=$(MOCK_PORT) -e MOCK_HOST=0.0.0.0 $(MOCK_ENV)) node)
 UV ?= uv
 PORT ?= 3097
 MOCK_PORT ?= 8106
+SAFELIGHT_BIND ?= 127.0.0.1
 
 .PHONY: help install dev mock fixture sync wire build test test-scripts lint check clean tape-sample sample-tape tape pages shared-check browser-check
 

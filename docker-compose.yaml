@@ -31,9 +31,12 @@ services:
       - ./fixture:/repo/fixture:ro
     environment:
       - MOCK_PORT=8106
+      # Every interface inside the container; the host side is the ports line below.
+      - MOCK_HOST=0.0.0.0
       # DEVMODE=1 in .env is what darkroom's compose maps to ARGUS_DARKROOM_DEVMODE;
       # the mock reads the same name so the purge button appears the same way.
-      - MOCK_DEVMODE=${DEVMODE-1}
+      # Off unless .env turns it on: it opens the purge routes.
+      - MOCK_DEVMODE=${DEVMODE:-0}
       - MOCK_NSFW_ALLOWED=${MOCK_NSFW_ALLOWED-1}
       - MOCK_OLLAMA=${MOCK_OLLAMA-1}
       - MOCK_SINGGUARD=${MOCK_SINGGUARD-1}
