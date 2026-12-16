@@ -18,7 +18,9 @@ const PATTERNS = [
   // An ssh or scp target names a person and a machine: `smk@dragon`, `smk@gpu-box.lan1:/data`, `smk@203.0.113.5`,
   // `smk@[2001:db8::5]`, or `smk@dragon.` ending a sentence. A host that reads as an email domain is left to the
   // pattern above. A placeholder (`<user>@<GPU_HOST>`) has no word character before the @.
-  ["user@host", /\b[\w.%+-]+@(?![\w-]+(?:\.[\w-]+)*\.[a-z]{2,}\b)(?:\[[0-9a-f:.]+\]|[a-z0-9][\w-]*(?:\.[\w-]+)*)/gi],
+  // A package or action spec (`actions/checkout@v4`, `pnpm@9.1.0`, `react@18`, `create-vite@latest`) is not a
+  // machine. Four dotted numbers stay a host: that is an IPv4 address (`smk@203.0.113.5`), not a version.
+  ["user@host", /\b[\w.%+-]+@(?![\w-]+(?:\.[\w-]+)*\.[a-z]{2,}\b)(?!v\d+(?:\.\d+)*\b|(?!\d{1,3}(?:\.\d{1,3}){3}\b)\d+(?:\.\d+)*\b|latest\b|next\b)(?:\[[0-9a-f:.]+\]|[a-z0-9][\w-]*(?:\.[\w-]+)*)/gi],
 ];
 
 /** The private denylist, from the environment (a CI secret, never committed): one term per line or comma. */
@@ -36,18 +38,22 @@ export function denylistFromEnv(env = process.env) {
  */
 export function opsecHits(text, denylist = []) {
   const hits = [];
-  const lineOf = (index) => text.slice(0, index).split("\n").length;
+  const lineOf = (source, index) => source.slice(0, index).split("\n").length;
   for (const [kind, pattern] of PATTERNS) {
-    for (const found of text.matchAll(pattern)) hits.push({ kind, match: found[0], line: lineOf(found.index) });
+    for (const found of text.matchAll(pattern)) hits.push({ kind, match: found[0], line: lineOf(text, found.index) });
   }
+  // Match the denylist in the lowercased text. `toLowerCase()` can grow a character (`İ` → `i` + combining
+  // dot), so the line and the next search both use that string: an index into it is not an index into `text`.
   const lower = text.toLowerCase();
   for (const term of denylist) {
+    const needle = term.toLowerCase();
+    if (needle.length === 0) continue;
     let from = 0;
     for (;;) {
-      const index = lower.indexOf(term.toLowerCase(), from);
+      const index = lower.indexOf(needle, from);
       if (index < 0) break;
-      hits.push({ kind: "denylisted term", match: "(withheld)", line: lineOf(index) });
-      from = index + term.length;
+      hits.push({ kind: "denylisted term", match: "(withheld)", line: lineOf(lower, index) });
+      from = index + needle.length;
     }
   }
   return hits.sort((a, b) => a.line - b.line);

@@ -126,35 +126,63 @@ function gateOrThrow(label, text) {
 
 const ascii = (buffer, at, length) => buffer.toString("latin1", at, at + length);
 
-/** PNG: every chunk that carries text or EXIF (tEXt, zTXt, iTXt, eXIf). */
+/** PNG: every chunk that carries text or EXIF (tEXt, zTXt, iTXt, eXIf). Bytes after IEND are refused. */
 function pngMetadata(buffer) {
   const found = [];
   for (let at = 8; at + 8 <= buffer.length; ) {
     const length = buffer.readUInt32BE(at);
     const type = ascii(buffer, at + 4, 4);
     if (["tEXt", "zTXt", "iTXt", "eXIf"].includes(type)) found.push(`a PNG ${type} chunk`);
-    if (type === "IEND") return found;
-    at += 12 + length;
+    const next = at + 12 + length;
+    if (next > buffer.length) return [...found, "a truncated PNG"];
+    if (type === "IEND") return next < buffer.length ? [...found, "bytes after the PNG IEND"] : found;
+    at = next;
   }
   return [...found, "a truncated PNG"];
 }
 
-/** JPEG: APP1 (EXIF or XMP), APP13 (Photoshop/IPTC) and COM segments, up to the scan. */
+/** Entropy-coded scan data, up to the next marker. A stuffed `FF 00` and restart markers (RST0–RST7) stay in the scan. */
+function skipJpegEntropy(buffer, at) {
+  while (at < buffer.length) {
+    if (buffer[at] !== 0xff) {
+      at += 1;
+      continue;
+    }
+    let next = at + 1;
+    while (next < buffer.length && buffer[next] === 0xff) next += 1;
+    if (next >= buffer.length) return buffer.length;
+    const marker = buffer[next];
+    if (marker === 0x00 || (marker >= 0xd0 && marker <= 0xd7)) {
+      at = next + 1;
+      continue;
+    }
+    return next - 1;
+  }
+  return buffer.length;
+}
+
+/** JPEG: APP1 (EXIF or XMP), APP13 (Photoshop/IPTC) and COM segments, through every scan to EOI. */
 function jpegMetadata(buffer) {
   const found = [];
-  for (let at = 2; at + 4 <= buffer.length; ) {
+  for (let at = 2; at + 1 < buffer.length; ) {
     if (buffer[at] !== 0xff) return [...found, "a malformed JPEG"];
     const marker = buffer[at + 1];
     if (marker === 0xff) {
       at += 1;
       continue;
     }
-    if (marker === 0xd9 || marker === 0xda) return found;
+    if (marker === 0xd9) return at + 2 < buffer.length ? [...found, "bytes after the JPEG EOI"] : found;
     if ((marker >= 0xd0 && marker <= 0xd7) || marker === 0x01) {
       at += 2;
       continue;
     }
+    if (at + 4 > buffer.length) return [...found, "a truncated JPEG"];
     const length = buffer.readUInt16BE(at + 2);
+    if (length < 2 || at + 2 + length > buffer.length) return [...found, "a truncated JPEG"];
+    if (marker === 0xda) {
+      at = skipJpegEntropy(buffer, at + 2 + length);
+      continue;
+    }
     if (marker === 0xe1) found.push(ascii(buffer, at + 4, 4) === "Exif" ? "JPEG EXIF" : "a JPEG APP1 segment (XMP)");
     else if (marker === 0xed) found.push("a JPEG APP13 segment (IPTC)");
     else if (marker === 0xfe) found.push("a JPEG comment");
@@ -174,7 +202,7 @@ function gifMetadata(buffer) {
   if (buffer[10] & 0x80) at += 3 * 2 ** ((buffer[10] & 0x07) + 1);
   while (at < buffer.length) {
     const block = buffer[at];
-    if (block === 0x3b) return found;
+    if (block === 0x3b) return at + 1 < buffer.length ? [...found, "bytes after the GIF trailer"] : found;
     if (block === 0x21) {
       const label = buffer[at + 1];
       if (label === 0xfe) found.push("a GIF comment");
@@ -191,15 +219,20 @@ function gifMetadata(buffer) {
   return [...found, "a truncated GIF"];
 }
 
-/** WebP: EXIF and XMP chunks. */
+/** WebP: EXIF and XMP chunks. A chunk past the end of the buffer, or bytes left over, is refused. */
 function webpMetadata(buffer) {
   const found = [];
-  for (let at = 12; at + 8 <= buffer.length; ) {
+  let at = 12;
+  while (at + 8 <= buffer.length) {
     const type = ascii(buffer, at, 4);
+    const size = buffer.readUInt32LE(at + 4);
+    const next = at + 8 + size + (size & 1);
+    if (next > buffer.length) return [...found, "a truncated WebP"];
     if (type === "EXIF") found.push("a WebP EXIF chunk");
     if (type === "XMP ") found.push("a WebP XMP chunk");
-    at += 8 + buffer.readUInt32LE(at + 4) + (buffer.readUInt32LE(at + 4) & 1);
+    at = next;
   }
+  if (at !== buffer.length) return [...found, "a malformed WebP"];
   return found;
 }
 

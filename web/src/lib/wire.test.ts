@@ -115,8 +115,23 @@ describe("the opsec gate", () => {
     ]);
   });
 
+  it("passes a package or action version, and still refuses an ssh target and an IPv4 host", () => {
+    expect(opsecHits("uses: actions/checkout@v4\npnpm@9.1.0\nreact@18\nnpx create-vite@latest\neslint-config-next@next\n")).toEqual([]);
+    const hits = opsecHits("ssh smk@dragon\nscp out smk@203.0.113.5:/data\n");
+    expect(hits.map((hit) => [hit.line, hit.kind, hit.match])).toEqual([
+      [1, "user@host", "smk@dragon"],
+      [2, "user@host", "smk@203.0.113.5"],
+    ]);
+  });
+
   it("matches the private denylist without echoing the term", () => {
     const hits = opsecHits("hosted on Secret-Box today", ["secret-box"]);
+    expect(hits).toEqual([{ kind: "denylisted term", match: "(withheld)", line: 1 }]);
+  });
+
+  it("reports a denylisted term on its own line when case folding changes the string's length", () => {
+    // U+0130 lowercases to i + a combining dot, so an index in the lowercased text is not an index in the original.
+    const hits = opsecHits("\u0130\u0130s\n", ["s"]);
     expect(hits).toEqual([{ kind: "denylisted term", match: "(withheld)", line: 1 }]);
   });
 });
