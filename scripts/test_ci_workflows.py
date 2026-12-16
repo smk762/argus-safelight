@@ -1,7 +1,7 @@
-"""CI workflow shape: Bombadil must not block, the mock must be waited on, pins must be checked.
+"""CI workflow shape: the mock must be waited on, and pins must be checked before GITHUB_OUTPUT.
 
-These read the workflow files. They fail while `continue-on-error` sits under `with:`, while the
-mock job sleeps a fixed second, and while pins.json is written into GITHUB_OUTPUT unchecked.
+Bombadil's `continue-on-error` stays under `with:`. The pinned bombadil.yml declares that input
+and applies it on the step. A job-level key beside `uses:` is invalid, and the workflow never starts.
 """
 
 from __future__ import annotations
@@ -27,11 +27,11 @@ def job(text: str, name: str) -> str:
 
 
 class CiWorkflows(unittest.TestCase):
-    def test_bombadil_continue_on_error_is_a_job_key(self) -> None:
+    def test_bombadil_continue_on_error_stays_a_workflow_input(self) -> None:
         body = job(CI.read_text(), "bombadil")
-        self.assertRegex(body, r"(?m)^    continue-on-error: true$")
+        self.assertNotRegex(body, r"(?m)^    continue-on-error:")
         with_block = re.split(r"(?m)^    with:", body, maxsplit=1)[1]
-        self.assertNotIn("continue-on-error", with_block)
+        self.assertRegex(with_block, r"(?m)^      continue-on-error: true$")
 
     def test_mock_job_polls_health_instead_of_a_fixed_sleep(self) -> None:
         body = job(CI.read_text(), "mock")
