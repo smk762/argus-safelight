@@ -9,6 +9,9 @@ Safelight follows argus-darkroom's `dev` branch at a recorded commit (`web/schem
 ### Changed
 
 - **Compose publishes on `SAFELIGHT_BIND`, `127.0.0.1` by default**, for both safelight and the mock, instead of every interface. **Upgrading:** to open the page from another machine, set `SAFELIGHT_BIND` in `.env` to this host's LAN address (not `0.0.0.0`) and recreate with `docker compose up -d`.
+- **The mock starts with devmode off, listens on loopback and refuses cross-site writes.** `DEVMODE` is off unless `.env` sets `DEVMODE=1` (`.env.example` leaves it commented out), so Purge all and the purge routes are gone by default. Run bare, the mock listens on `127.0.0.1` (`MOCK_HOST` changes it; compose and `make mock` publish it on `SAFELIGHT_BIND`). Any page may still read it, but a write (POST, DELETE) from a page on another host is a 403, as darkroom refuses writes from origins it does not list. A generation's `sampling.width` or `sampling.height` that is not an integer of at least 1 is a 422, as in darkroom, and an edge over 4096 is a 400. **Upgrading:** to keep Purge all against the mock, set `DEVMODE=1` in `.env`.
+- `test_compose_bind.py` reads a `ports:` list across blank lines and without a final newline, instead of silently dropping the items after them.
+- minimatch 11.0.13 (dev dependency, via typescript-eslint) in the lockfile.
 - CI calls argus-ci at its `v1.0.0` release, pinned by commit SHA, instead of the moving `@v1` tag; Dependabot proposes each later argus-ci release as a PR.
 - Dependabot waits 7 days after a release before proposing it.
 - The demo deploy's concurrency group is keyed on its target (production for a release tag, else the branch) rather than `github.ref`, which a `workflow_run` sets to the default branch; a release deploy queues instead of being cancelled mid-upload.

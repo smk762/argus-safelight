@@ -15,12 +15,20 @@ def port_entries(text: str) -> list[str]:
 
     Only block lists (`- item` lines) are read. Any other `ports:` value, such as an inline
     `ports: ["8080:80"]`, raises rather than being skipped, so no published port goes unchecked.
+    A block runs on across comments and blank lines, and its last item needs no final newline.
     """
+    if not text.endswith("\n"):
+        text += "\n"
     entries: list[str] = []
     parsed: set[int] = set()
-    for block in re.finditer(r"^(\s*)ports:\s*\n((?:\1\s+-.*\n|\s*#.*\n)+)", text, re.MULTILINE):
-        parsed.add(block.end(1))
-        entries += [m.group(1).strip() for m in re.finditer(r"^\s+-\s*(.+?)\s*(?:#.*)?$", block.group(2), re.MULTILINE)]
+    # Indents are `[ \t]*`, not `\s*`: `\s` also matches a newline, which would end a block early.
+    for block in re.finditer(r"^([ \t]*)ports:[ \t]*\n((?:\1[ \t]+-.*\n|[ \t]*#.*\n|[ \t]*\n)+)", text, re.MULTILINE):
+        items = [m.group(1).strip() for m in re.finditer(r"^\s+-\s*(.+?)\s*(?:#.*)?$", block.group(2), re.MULTILINE)]
+        # Only comments or blank lines under the key: its list, if any, is one this pattern can't read (at the key's
+        # own indent, say), so the key stays unparsed and raises below rather than passing with nothing checked.
+        if items:
+            parsed.add(block.end(1))
+            entries += items
     for key in re.finditer(r"^[ \t]*[\"']?(ports)[\"']?[ \t]*:.*$", text, re.MULTILINE):
         if key.start(1) not in parsed:
             raise ValueError(f"unparsed ports key, write it as a block list: {key.group(0).strip()}")
@@ -37,6 +45,23 @@ class ComposeBind(unittest.TestCase):
     def test_the_parser_sees_an_unbound_port(self) -> None:
         text = 'services:\n  a:\n    ports:\n      # note\n      - "3097:3097"\n      - "${SAFELIGHT_BIND:-127.0.0.1}:1:1"\n'
         self.assertEqual(port_entries(text), ['"3097:3097"', '"${SAFELIGHT_BIND:-127.0.0.1}:1:1"'])
+
+    def test_a_blank_line_or_a_missing_final_newline_drops_no_item(self) -> None:
+        for text in (
+            'services:\n  a:\n    ports:\n      - "1:1"\n\n      - "9000:9000"\n',
+            'services:\n  a:\n    ports:\n      - "1:1"\n    \n      # note\n\n      - "9000:9000"\n  b:\n    image: x\n',
+            'services:\n  a:\n    ports:\n      - "1:1"\n      - "9000:9000"',
+        ):
+            with self.subTest(text=text):
+                self.assertEqual(port_entries(text), ['"1:1"', '"9000:9000"'])
+
+    def test_a_list_at_the_keys_own_indent_is_refused_not_skipped(self) -> None:
+        for text in (
+            'services:\n  a:\n    ports:\n\n    - "0.0.0.0:8080:80"\n',
+            'services:\n  a:\n    ports:\n    # note\n    - "0.0.0.0:8080:80"\n',
+        ):
+            with self.subTest(text=text), self.assertRaises(ValueError):
+                port_entries(text)
 
     def test_an_inline_ports_list_is_refused_not_skipped(self) -> None:
         for line in ('ports: ["0.0.0.0:8080:80"]', "ports: [8080:80]", "ports: []", '"ports": ["8080:80"]', "ports:"):

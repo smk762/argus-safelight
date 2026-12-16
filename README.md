@@ -72,7 +72,7 @@ Open <http://localhost:3097> (`PORT` in `.env` changes it). The mock serves the 
 
 Markers combine: `[illegal] [minor]` under an adult policy is deleted with both reasons on the tile.
 
-`.env` also switches the mock's backends off one at a time (`MOCK_OLLAMA=0`, `MOCK_SINGGUARD=0`, …) to see how the page behaves without them, and `DEVMODE=0` hides Purge all, the same name darkroom's compose maps to `ARGUS_DARKROOM_DEVMODE`.
+`.env` also switches the mock's backends off one at a time (`MOCK_OLLAMA=0`, `MOCK_SINGGUARD=0`, …) to see how the page behaves without them, and `DEVMODE=1` shows Purge all (off by default: it opens the purge routes), the same name darkroom's compose maps to `ARGUS_DARKROOM_DEVMODE`.
 
 Against a live darkroom, omit `COMPOSE_PROFILES` and set `NEXT_PUBLIC_DARKROOM_URL` to that server before building. It is baked into the web image, so a change needs `docker compose up --build`. With a `localhost` URL the host follows the page: a page opened at this machine's LAN address calls that address on the URL's port. Every page carries a Content-Security-Policy that lets the browser reach that darkroom origin and no other, so a darkroom behind a different address than the baked-in URL (a reverse proxy, say) needs a rebuild with that URL, not just a redirect. In darkroom's own compose file, safelight runs beside the published darkroom image.
 

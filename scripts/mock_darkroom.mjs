@@ -38,9 +38,12 @@
  * and ignores EXIF orientation. It decodes a PNG mask (8-bit, not interlaced) to measure it as darkroom does; any
  * other mask gets a pretend `masked_fraction` of 0.5.
  *
- * Environment: MOCK_PORT (8106), MOCK_NSFW_ALLOWED (1), MOCK_DEVMODE (1),
- * MOCK_OLLAMA (1), MOCK_SINGGUARD (1), MOCK_NUDENET (1), MOCK_AGE (1),
- * MOCK_STEP_MS (60), MOCK_SCAN_MS (350).
+ * Environment: MOCK_PORT (8106), MOCK_HOST (127.0.0.1; compose and `make mock` set 0.0.0.0 inside the container,
+ * whose port they publish on SAFELIGHT_BIND), MOCK_NSFW_ALLOWED (1), MOCK_DEVMODE (0: purge is a devmode route),
+ * MOCK_OLLAMA (1), MOCK_SINGGUARD (1), MOCK_NUDENET (1), MOCK_AGE (1), MOCK_STEP_MS (60), MOCK_SCAN_MS (350).
+ *
+ * Like darkroom, the mock lets any page read (CORS `*`) but refuses a write (POST, DELETE) from a page on another
+ * host with a 403, so a page on some other site can't generate, remove images or purge here.
  */
 
 import { createHash } from "node:crypto";
@@ -53,8 +56,9 @@ import zlib from "node:zlib";
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..", "fixture");
 const flag = (name, fallback = "1") => (process.env[name] ?? fallback) !== "0" && (process.env[name] ?? fallback) !== "";
 const PORT = Number(process.env.MOCK_PORT || 8106);
+const HOST = process.env.MOCK_HOST || "127.0.0.1";
 const NSFW_ALLOWED = flag("MOCK_NSFW_ALLOWED");
-const DEVMODE = flag("MOCK_DEVMODE");
+const DEVMODE = flag("MOCK_DEVMODE", "0");
 const OLLAMA = flag("MOCK_OLLAMA");
 const SINGGUARD = flag("MOCK_SINGGUARD");
 const NUDENET = flag("MOCK_NUDENET");
@@ -119,6 +123,9 @@ function chooseWorkflow(body) {
 
 const MAX_INPUT_BYTES = 16 * 1024 * 1024;
 const MAX_INPUT_EDGE = 4096;
+// Darkroom takes any integer size of at least 1 and leaves the rest to ComfyUI. The mock draws the PNG in memory, so
+// it caps an edge where darkroom does not: past this a request is a 400 rather than hundreds of MiB per image.
+const MAX_RENDER_EDGE = 4096;
 
 /** Width and height from a PNG, JPEG or WebP header, or null when the bytes are none of those. */
 function imageSize(data) {
@@ -401,6 +408,21 @@ const sha256 = (buf) => createHash("sha256").update(buf).digest("hex");
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 const newId = () => `gen-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
+
+/**
+ * Why darkroom would refuse the request's `sampling.width` or `sampling.height`, as `{ status, detail }`, or null.
+ * Darkroom's request model takes integers of at least 1 (anything else is a 422); the mock adds its own cap.
+ */
+function samplingSizeError(body) {
+  const sampling = body.sampling ?? {};
+  for (const name of ["width", "height"]) {
+    const value = sampling[name];
+    if (value == null) continue;
+    if (!Number.isInteger(value) || value < 1) return { status: 422, detail: `sampling.${name} must be an integer of at least 1` };
+    if (value > MAX_RENDER_EDGE) return { status: 400, detail: `sampling.${name} is ${value}; the mock renders an edge of ${MAX_RENDER_EDGE} at most` };
+  }
+  return null;
+}
 
 function requestBlock(body, pre, seed) {
   const sampling = body.sampling ?? {};
@@ -709,18 +731,41 @@ async function readBody(req) {
 
 const sorted = () => [...records.values()].sort((a, b) => (a.created_at < b.created_at ? 1 : -1));
 
+const LOOPBACK = new Set(["localhost", "127.0.0.1", "[::1]"]);
+const sameHost = (a, b) => a === b || (LOOPBACK.has(a) && LOOPBACK.has(b));
+
+/**
+ * Whether a request may write. One with no Origin is not from a page (curl, a test). A page may write only when it
+ * is on the host it called the mock as: the UI opened as localhost calls localhost:8106, and opened as a LAN address
+ * calls that address. A page on any other site is refused, as darkroom refuses writes from origins it does not list.
+ */
+function writeAllowed(req) {
+  const origin = req.headers.origin;
+  if (!origin) return true;
+  try {
+    return sameHost(new URL(origin).hostname, new URL(`http://${req.headers.host ?? ""}`).hostname);
+  } catch {
+    return false; // an opaque origin ("null") or a Host that is no host
+  }
+}
+
 const server = createServer(async (req, res) => {
-  // A literal origin: the mock serves fixture data with no cookie or credential, so any page may read it, and no
-  // request header decides what CORS allows.
+  // Reads: a literal origin. The mock serves fixture data with no cookie or credential, so any page may read it.
+  // Writes: only a page on the host the mock was called as (`writeAllowed`); the preflight offers them to no other.
+  const writer = writeAllowed(req);
   if (req.headers.origin) {
     res.setHeader("Access-Control-Allow-Origin", "*");
-    res.setHeader("Access-Control-Allow-Methods", "GET, POST, DELETE, OPTIONS");
+    res.setHeader("Access-Control-Allow-Methods", writer ? "GET, POST, DELETE, OPTIONS" : "GET, OPTIONS");
     res.setHeader("Access-Control-Allow-Headers", "Content-Type");
   }
   if (req.method === "OPTIONS") {
     res.writeHead(204);
     res.end();
     return;
+  }
+  if ((req.method === "POST" || req.method === "DELETE") && !writer) {
+    req.resume();
+    return json(res, 403, { detail: "writes are refused from a page on another host" });
   }
   const url = new URL(req.url, `http://${req.headers.host}`);
   const path = url.pathname.replace(/\/+$/, "") || "/";
@@ -765,6 +810,8 @@ const server = createServer(async (req, res) => {
       if (modeOf(enforcing) === "sfw" && !NUDENET) return json(res, 400, { detail: "SFW generation needs a NudeNet server (NUDENET_URL is empty)" });
       const chosen = chooseWorkflow(body);
       if (chosen.error) return json(res, 400, { detail: chosen.error });
+      const size = samplingSizeError(body);
+      if (size) return json(res, size.status, { detail: size.detail });
       const checked = checkInput(body);
       if (checked.error) return json(res, 400, { detail: checked.error });
       if (!SINGGUARD) return json(res, 503, { detail: "SingGuard is unreachable; darkroom never runs unguarded" });
@@ -855,7 +902,7 @@ const server = createServer(async (req, res) => {
   }
 });
 
-server.listen(PORT, "0.0.0.0", () => {
+server.listen(PORT, HOST, () => {
   // MOCK_PORT=0 takes a free port; the line names the one bound, so a test can read it.
-  console.log(`mock darkroom on http://0.0.0.0:${server.address().port}  records=${records.size} images=${images.size} nsfw_allowed=${NSFW_ALLOWED} devmode=${DEVMODE}`);
+  console.log(`mock darkroom on http://${HOST}:${server.address().port}  records=${records.size} images=${images.size} nsfw_allowed=${NSFW_ALLOWED} devmode=${DEVMODE}`);
 });
