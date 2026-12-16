@@ -69,8 +69,7 @@ jobs:
       - name: Mock darkroom serves the fixture
         run: |
           node scripts/mock_darkroom.mjs &
-          sleep 1
-          curl -sf localhost:8106/health
+          curl --retry 20 --retry-connrefused --retry-delay 1 -sf localhost:8106/health
           curl -sf 'localhost:8106/records?page_size=100' | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{const n=JSON.parse(s).total;if(n<12)throw new Error("expected the fixture, got "+n)})'
           curl -sf -o /dev/null localhost:8106/image/fx-passed
           test "$(curl -s -o /dev/null -w '%{http_code}' localhost:8106/image/fx-deleted-illegal)" = 404
@@ -81,6 +80,8 @@ jobs:
   # drives a browser around the static demo (the committed tape, no darkroom) at random for 3
   # minutes and checks web/bombadil/spec.ts in every state. Not required yet: continue-on-error
   # stays until about two weeks of runs without a spurious failure.
+  # That key is an input of the pinned workflow (applied on the Bombadil step). Beside `uses:`
+  # GitHub rejects it and the workflow file never starts.
   bombadil:
     uses: smk762/argus-ci/.github/workflows/bombadil.yml@7e75c0a334a5f1d3daafe35771ddaf3b6887d960 # v1.3.0
     with:
