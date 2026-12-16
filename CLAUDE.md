@@ -10,7 +10,7 @@ The standalone **demo UI for argus-darkroom**: compose a prompt, see the pre-fli
 - `scripts/record_tape.py` writes the tape; `docs/demo-recording.md` is the recording plan. `scripts/mock_darkroom.mjs` is a zero-dependency mock of darkroom's API over `fixture/`, with the verdict chosen by prompt markers (listed at the top of the file and in the README). `scripts/make_fixture.py` draws `fixture/`, which is committed and read by the web tests, so it doubles as the contract between the mock and the UI.
 - `web/schema/pins.json` is the **sync record** for argus-darkroom's `dev` HEAD ([ADR-0003](docs/adr/0003-track-darkroom-dev-at-one-recorded-commit.md)). `make sync` pulls through the opsec gate and regenerates `src/lib/generated/darkroom.ts`; `web/content/darkroom/` holds darkroom's README and spec.md verbatim for `/docs`. `darkroom-drift.yml` opens the sync PR daily.
 
-There is no host Node here; the Makefile runs npm in `node:22-bookworm-slim` via Docker when `npm` is missing. Use `docker compose`, never `docker-compose`. `make help` lists the targets; run `make check` (what CI runs) before every PR. Single test: `cd web && npx vitest run -t "name"`.
+There is no host Node here; the Makefile runs npm in `node:22-bookworm-slim` via Docker when `npm` is missing. Set up with `make install`, then `make dev` (and `make mock` for the fixture). Use `docker compose`, never `docker-compose`. `make help` lists the targets; run `make check` (what CI runs) before every PR. Single test: `cd web && npx vitest run -t "name"`.
 
 ## Must never happen
 

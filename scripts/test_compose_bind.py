@@ -50,11 +50,24 @@ def port_entries(text: str) -> list[str]:
 
 
 class ComposeBind(unittest.TestCase):
-    def test_every_port_binds_safelight_bind_defaulting_to_loopback(self) -> None:
-        entries = port_entries(COMPOSE.read_text())
+    def test_the_ui_publishes_on_safelight_bind_and_the_mock_stays_on_loopback(self) -> None:
+        text = COMPOSE.read_text()
+        entries = port_entries(text)
         self.assertEqual(len(entries), 2, entries)
+        web = [entry for entry in entries if "MOCK_PORT" not in entry and not entry.endswith(':8106"')]
+        mock = [entry for entry in entries if entry not in web]
+        self.assertEqual(web, ['"${SAFELIGHT_BIND:-127.0.0.1}:${PORT:-3097}:${PORT:-3097}"'])
+        self.assertEqual(mock, ['"127.0.0.1:${MOCK_PORT:-8106}:8106"'])
         for entry in entries:
-            self.assertTrue(entry.startswith(BOUND), entry)
+            self.assertNotIn("0.0.0.0", entry)
+        # Purge routes have no auth, so a LAN SAFELIGHT_BIND must not publish the mock.
+        self.assertNotIn("SAFELIGHT_BIND", mock[0])
+        self.assertTrue(web[0].startswith(BOUND), web[0])
+
+    def test_the_web_build_default_darkroom_url_follows_mock_port(self) -> None:
+        text = COMPOSE.read_text()
+        self.assertIn("${NEXT_PUBLIC_DARKROOM_URL:-http://localhost:${MOCK_PORT:-8106}}", text)
+        self.assertNotIn("http://localhost:8106}", text)
 
     def test_the_parser_sees_an_unbound_port(self) -> None:
         text = 'services:\n  a:\n    ports:\n      # note\n      - "3097:3097"\n      - "${SAFELIGHT_BIND:-127.0.0.1}:1:1"\n'
