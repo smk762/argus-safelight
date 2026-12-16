@@ -61,6 +61,7 @@ import type {
   MaskRef,
   ModelRef,
   NudeNetRecord,
+  PoseAdherenceRecord,
   RequestRecord,
   SamplingParams,
   ScanCells,
@@ -81,17 +82,39 @@ export type ImageBlock = ImageRecord;
 /** Sampling as a request sends it: `guidance` only for a workflow with a `$guidance` slot, since darkroom 400s a value with no slot. */
 export type RequestSampling = Omit<SamplingParams, "guidance"> & { guidance?: number | null };
 
+/** One dependency check in argus-cortex's `ServiceHealth`. A failed `required` check makes the service `degraded`. */
+export interface DependencyCheck {
+  ok: boolean;
+  detail?: string | null;
+  latency_ms?: number | null;
+  required?: boolean;
+}
+
+/**
+ * `GET /health`: argus-cortex's `ServiceHealth` (argus-cortex#212) with darkroom's own fields beside it. The contract's
+ * fields are optional here, since a darkroom from before it does not send them.
+ */
 export interface Health {
   version: string;
+  /** cortex: `ok`, or `degraded` when a required check fails (both HTTP 200); `starting` before the first answer. */
+  status?: "ok" | "degraded" | "starting";
+  /** cortex: one entry per configured backend. Ollama and argus-puppet are informational (`required: false`). */
+  checks?: Record<string, DependencyCheck>;
+  service?: string;
+  started_at?: string;
+  wire?: Record<string, string>;
   mock?: boolean;
   /** True only for darkroom's `make demo` (fake backends). Absent before darkroom reported it. */
   demo?: boolean;
-  backends: { comfyui: boolean; ollama: boolean; singguard: boolean; nudenet: boolean; age: boolean };
+  /** `puppet`: argus-puppet answers. Absent before darkroom's pose input. */
+  backends: { comfyui: boolean; ollama: boolean; singguard: boolean; nudenet: boolean; age: boolean; puppet?: boolean };
   policies: string[];
   default_policy: string;
   thinking: ThinkingMode | string;
   nsfw_allowed: boolean;
   sfw_available: boolean;
+  /** argus-puppet is configured, so a request may carry a pose. Absent before darkroom's pose input. */
+  pose_available?: boolean;
   devmode: boolean;
   generating?: boolean;
   /** Real darkroom only. Whether Ollama expansion is configured, and why the age check cannot run (null when it can). */
@@ -102,6 +125,9 @@ export interface Health {
   workflows?: string[];
   /** Real darkroom only. True when the server refuses every write, pre-flight included, with a 403. */
   read_only?: boolean;
+  /** False only on a darkroom with no SingGuard URL, which refuses everything; `guard_unconfigured` says why (variable names, never a value). Read it with `?checks=0`. */
+  guard_configured?: boolean;
+  guard_unconfigured?: string | null;
 }
 
 export interface IllegalRule {
@@ -145,7 +171,13 @@ export interface CheckpointOption extends ModelOption {
   img2img_lora_counts?: number[];
   /** The LoRA counts an inpainting workflow renders it with. Empty (or absent, before darkroom's inpainting): no masks. */
   inpaint_lora_counts?: number[];
+  /** The LoRA counts a pose workflow (a pose ControlNet) renders it with, from text, an input image, or an input image with a mask. Empty: no pose in that mode. Absent before darkroom's pose input. */
+  pose_lora_counts?: number[];
+  img2img_pose_lora_counts?: number[];
+  inpaint_pose_lora_counts?: number[];
 }
+
+export type WorkflowMode = "txt2img" | "img2img" | "inpaint" | "pose" | "img2img+pose" | "inpaint+pose";
 
 /** A workflow template darkroom loaded. Darkroom picks one per request: the checkpoint's family and the LoRA count. */
 export interface WorkflowInfo {
@@ -153,8 +185,8 @@ export interface WorkflowInfo {
   /** Null: a single template used for every checkpoint. */
   family: string | null;
   loras: number;
-  /** `txt2img`, `img2img` or `inpaint` (`<family>[+lora<N>][+img2img|+inpaint]`). Absent before darkroom's img2img. */
-  mode?: "txt2img" | "img2img" | "inpaint";
+  /** How it renders (`<family>[+lora<N>][+img2img|+inpaint][+pose]`). Absent before darkroom's img2img. */
+  mode?: WorkflowMode;
   /** True for a plain image-to-image template only (false for inpaint). Prefer `mode`. */
   img2img?: boolean;
   /** The scalar placeholders it fills (`$negative`, `$guidance`, `$clip_skip`, `$vae`, …). Darkroom 400s a request that sets a value with no slot. */
@@ -167,6 +199,10 @@ export interface Models {
   default_checkpoint: string | null;
   loras: ModelOption[];
   vaes: ModelOption[];
+  /** ControlNet files, for a pose input. Absent before darkroom's pose input. */
+  controlnets?: ModelOption[];
+  /** The ControlNet a pose request uses when it names none. Null when darkroom's setting is unset or matches nothing. */
+  default_pose_controlnet?: string | null;
   workflows: WorkflowInfo[];
   samplers: string[];
   schedulers: string[];
@@ -252,6 +288,18 @@ export interface ScanEvent {
 
 /** The stream's `input_scan` event: one cell of the image-to-image input's scan, sent before `queued`. Same shape as `scan`. */
 export type InputScanEvent = ScanEvent;
+
+/** The stream's `pose_scan` event: one cell of a pose photo's scan, before `pose`. None for a pose given as keypoints. Same shape as `scan`. */
+export type PoseScanEvent = ScanEvent;
+
+/** The stream's `pose` event: the skeleton is drawn, before `queued`. `control` is the ControlNet image darkroom drew. */
+export interface PoseEvent {
+  people: number;
+  control: { sha256: string; width: number; height: number };
+}
+
+/** The stream's `pose_adherence` event, just before `complete`, for a released pose image only. A measurement, never a verdict: the same block as `record.pose_adherence`. */
+export type PoseAdherenceEvent = PoseAdherenceRecord;
 
 /** `POST /purge/{id}`, devmode only. */
 export interface RecordPurgeResult {

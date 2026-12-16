@@ -41,6 +41,13 @@ describe("choosing the workflow, as darkroom does", () => {
     expect(workflowFor(models, PONY, 0)).toBeNull();
   });
 
+  it("never picks a pose template, since the form takes no pose", () => {
+    const pose = { name: "sdxl+pose", family: "sdxl", loras: 0, mode: "pose" as const, img2img: false, slots: ["$negative"] };
+    const withPose: Models = { ...models, workflows: [pose, ...models.workflows] };
+    expect(workflowFor(withPose, SDXL, 0)?.name).toBe("sdxl");
+    expect(formWorkflow(withPose, SDXL, 0)?.name).toBe("sdxl");
+  });
+
   it("keeps following the family's slots when the LoRA count is one darkroom refuses", () => {
     expect(formWorkflow(models, KLEIN, 1)?.name).toBe("flux-klein");
     expect(formWorkflow(models, PONY, 0)).toBeNull();
