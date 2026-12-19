@@ -6,6 +6,10 @@ Safelight follows argus-darkroom's `dev` branch at a recorded commit (`web/schem
 
 ## [Unreleased]
 
+### Added
+
+- The hosted demo serves `robots.txt` and `sitemap.xml`; the sitemap lists each page's canonical link.
+
 ### Changed
 
 - **Compose publishes the UI on `SAFELIGHT_BIND`, `127.0.0.1` by default**, instead of every interface. The mock's compose port stays on `127.0.0.1` even when that bind is a LAN address, so `DEVMODE` purge routes are not published off loopback. **Upgrading:** to open the page from another machine, set `SAFELIGHT_BIND` in `.env` to this host's LAN address (not `0.0.0.0`) and recreate with `docker compose up -d`. A browser on that other machine reaches the UI there and still calls the mock on this host's loopback, which it cannot; point `NEXT_PUBLIC_DARKROOM_URL` at a darkroom that machine can reach, or keep the browser on this host.
