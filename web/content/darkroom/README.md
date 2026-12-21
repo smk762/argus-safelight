@@ -79,8 +79,8 @@ cp .env.example .env     # set SINGGUARD_URL and MODELS_ROOT at least
 docker compose up --build
 ```
 
-This runs darkroom (`:8106`) and safelight (`:3000`), both published on `127.0.0.1` only (`DARKROOM_PUBLISH` /
-`SAFELIGHT_PUBLISH` in `.env`). Safelight is built from
+This runs darkroom (`:8106`) and safelight (`:3000`), both published on `127.0.0.1` only
+(the binds are fixed in `compose.yaml`). Safelight is built from
 `SAFELIGHT_CONTEXT` (default `../argus-safelight`); its darkroom URL is baked in at build time from
 `DARKROOM_PUBLIC_URL`. Records and images live in the `darkroom-data` volume. `MODELS_ROOT` is mounted read-only.
 
@@ -241,7 +241,7 @@ by every Argus service on the host (see [Shared settings](#shared-settings-the-s
 | `DEVMODE` | off | Adds `POST /purge` and `POST /purge/{id}`. |
 | `READ_ONLY` | off | Answers 403 to every write from every origin: `POST /preflight`, `POST /generate/stream`, `DELETE /record/{id}` and both purges. Records and images stay readable. |
 
-`ALLOW_NSFW`, `DEVMODE` and `READ_ONLY` accept `1`/`true`/`yes`/`on`. A mistyped value is warned about, not silently ignored.
+`ALLOW_NSFW`, `DEVMODE` and `READ_ONLY` accept `1`/`true`/`yes`/`on`. A mistyped value is a configuration error that stops the start, never read as off.
 
 ### Shared settings (the suite file)
 
@@ -280,11 +280,11 @@ Each name is read from the environment, then from the suite file: `~/.config/arg
   `NUDENET_URL` now reaches NudeNet (SFW generation becomes available, gated on it), and with `ARGUS_OLLAMA_URL`
   and `OLLAMA_MODEL`, `expand` becomes available.
 
-Under Compose, `.env` may use either name, and [`compose.suite.yaml`](compose.suite.yaml) mounts the suite file
-read-only (`COMPOSE_FILE=compose.yaml:compose.suite.yaml` in `.env`). It is a separate file because a host without a
-suite file could not start with the mount in place. The image runs as its own unprivileged user, so the mounted file
-must be `root:argus` mode 640 (argus-cortex ADR-0011), and the override adds the container to gid 8120;
-`python -m argus_cortex.settings --container` prints the setup.
+Under Compose, `.env` may use either name, and `compose.yaml` mounts `/etc/argus` read-only with `group_add: ["8120"]`.
+The directory is mounted, not the file, so a rotated `suite.env` reaches a running container and a host without the
+directory still starts. The image runs as its own unprivileged user, so the file must be `root:argus` mode 640
+(argus-cortex ADR-0011); `python -m argus_cortex.settings --container` prints the setup.
+[`compose.suite.yaml`](compose.suite.yaml) is kept only so an old `COMPOSE_FILE` override still starts.
 
 The compose service carries the labels argus-iris's directory finds it by: `argus.peer: darkroom`,
 `argus.service: argus-darkroom`, `argus.health: /health`, `argus.port: "8106"`.
