@@ -6,6 +6,10 @@ Safelight follows argus-darkroom's `dev` branch at a recorded commit (`web/schem
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-21
+
+Checked against argus-darkroom `dev` @ `4bbca8f` (`0.1.4.dev179+g4bbca8f`).
+
 ### Added
 
 - The hosted demo serves `robots.txt` and `sitemap.xml`; the sitemap lists each page's canonical link.
@@ -21,12 +25,25 @@ Safelight follows argus-darkroom's `dev` branch at a recorded commit (`web/schem
 - Dependabot waits 7 days after a release before proposing it.
 - The demo deploy's concurrency group is keyed on its target (production for a release tag, else the branch) rather than `github.ref`, which a `workflow_run` sets to the default branch; a release deploy queues instead of being cancelled mid-upload.
 - `record_tape.py` opens darkroom through an opener with http(s) handlers alone, so no other scheme can be opened even past the URL check.
+- Synced to argus-darkroom `dev` @ 4bbca8f (0.1.4.dev179+g4bbca8f), by way of 0b7b403 and 92184f7: docs, wire types and fixture. The types cover darkroom's `GET /health` (now argus-cortex's `ServiceHealth`), the pose fields of `GET /models`, the pose workflow modes and the pose stream events, all optional, so an older darkroom still reads. The compose form takes no pose.
+- The Docker image runs as the `node` user, not root.
+- `make dev` and `make mock` publish on `SAFELIGHT_BIND` (`127.0.0.1` by default) too.
+- The mock answers CORS with a literal `*` instead of echoing the request's `Origin`.
+- The daily darkroom sync closes the sync PR a newer one supersedes, unless someone has pushed to it.
 
 ### Fixed
 
 - The mock answers a `page` or `page_size` that is not an integer of at least 1 with a 422, as darkroom does, instead of a 200 with null paging.
 - The mock decides `minor-exposed` from the NudeNet score it records: with NudeNet down (`[nonude]`, `MOCK_NUDENET=0`) the rule can't fire, as in darkroom.
 - `make sync` skips a doc's image reference with no path (`?v=1`) or one naming a directory, instead of failing the pull on git's error.
+- A late health poll no longer overwrites a newer one.
+- A static build run through Docker (no host Node) keeps `NEXT_PUBLIC_SITE_URL` instead of falling back to the default.
+
+### Security
+
+- The darkroom sync puts imported images through the opsec gate, and refuses a raster that carries text, comments, EXIF or XMP, has trailing bytes, or is in a format it can't read (ADR-0011, ADR-0012).
+- The opsec gate also refuses `user@host` targets and IPv6 addresses ending in `::`, and Windows and `~user` home directories. `check-static` also sweeps take files and applies the withholding checks to each take's final record.
+- `record_tape.py --darkroom` takes only an `http(s)` URL.
 
 ## [0.4.0] - 2026-12-03
 
