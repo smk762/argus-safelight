@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { useEffect } from "react";
+import { useLayoutEffect } from "react";
 
 import { forgetHistory, historyList } from "@/lib/api";
 import { applyHistoryFilter, keyBelongsToField, neighbours, recordHref, type Neighbours } from "@/lib/historyNav";
@@ -44,7 +44,9 @@ export function RecordNav({ id }: { id: string }) {
   const previous = nav?.previous ? recordHref(nav.previous, filter) : null;
   const next = nav?.next ? recordHref(nav.next, filter) : null;
 
-  useEffect(() => {
+  // Layout, so the listener holds these neighbour hrefs in the same commit that paints Previous / Next.
+  // A passive effect can leave the previous listener (hrefs still null) on screen for a turn, and ←/→ then do nothing.
+  useLayoutEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       if (event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
       if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
