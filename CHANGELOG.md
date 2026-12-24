@@ -6,6 +6,10 @@ Safelight follows argus-darkroom's `dev` branch at a recorded commit (`web/schem
 
 ## [Unreleased]
 
+### Fixed
+
+- The opsec gate's `user@host` pattern is stricter about what counts as a package version. Specs such as `react@18`, `actions/checkout@v4` and `create-vite@latest` still pass.
+
 ## [0.5.0] - 2026-12-21
 
 Checked against argus-darkroom `dev` @ `4bbca8f` (`0.1.4.dev179+g4bbca8f`).
