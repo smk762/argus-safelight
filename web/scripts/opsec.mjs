@@ -3,9 +3,15 @@
 // placeholders (<GPU_HOST>, <LAN_HOST>, ...) are fine, and so is `~/`; anything that names a
 // real machine, a home directory or a person is not.
 
+// The name before an @, tried once per run of name characters and not again at each word inside it.
+const USER_AT = String.raw`(?<![\w.%+-])[.%+-]*\w[\w.%+-]*@`;
 const EMAIL_DOMAIN = String.raw`[\w-]+(?:\.[\w-]+)*\.[a-z]{2,}\b`;
-const PRERELEASE = String.raw`-(?:alpha|beta|canary|dev|experimental|next|nightly|pre|preview|rc)(?:[.-]?\d+)*`;
-const PACKAGE_VERSION = String.raw`(?:v?\d+(?:\.\d+){0,2}(?:\.x)?|v?\d+(?:\.\d+){1,2}${PRERELEASE}|latest|next)(?![\w-]|\.\w|:[\w~/.])`;
+// Every repeated part below starts with a separator it must have, so a long name has one reading and is judged in
+// linear time. A hash is read only after a three-part version, and so is a line number (`react@18.2.0:12`).
+const PRERELEASE_TAG = String.raw`-(?:alpha|beta|canary|dev|experimental|next|nightly|pre|preview|rc)\d*`;
+const FULL_VERSION = String.raw`v?\d+\.\d+\.\d+(?:${PRERELEASE_TAG}(?:[.-][0-9a-f]+)*|-\d+)?(?::\d+(?::\d+)?(?![/~]))?`;
+const SHORT_VERSION = String.raw`v?\d+(?:(?:\.\d+){0,2}\.x|\.\d+(?:${PRERELEASE_TAG}(?:[.-]\d+)*)?)?`;
+const PACKAGE_VERSION = String.raw`(?:${FULL_VERSION}|${SHORT_VERSION}|latest|next)(?![\w-]|\.\w|:[\w~/.])`;
 
 const PATTERNS = [
   // RFC 1918, plus 100.64.0.0/10 (CGNAT), which Tailscale and other overlay networks address hosts in (as argus-cull's).
@@ -18,16 +24,16 @@ const PATTERNS = [
   // settings, so a bare `~/` is allowed, as in argus-cull's and argus-handbook's gates.
   ["home directory path", /(?:\/home\/|\/Users\/|\/root\/)[\w.-]+|\b[A-Za-z]:[\\/][Uu]sers[\\/][\w.-]+|~[A-Za-z_][\w.-]*\//g],
   ["server path", /\/(?:srv|mnt|media|var\/www)\/[\w.-]+/g],
-  ["email address", /\b[\w.%+-]+@[\w-]+(?:\.[\w-]+)*\.[a-z]{2,}\b/gi],
+  ["email address", new RegExp(`${USER_AT}${EMAIL_DOMAIN}`, "gi")],
   // An ssh or scp target names a person and a machine: `smk@dragon`, `smk@gpu-box.lan1:/data`, `smk@203.0.113.5`,
   // `smk@[2001:db8::5]`, or `smk@dragon.` ending a sentence. A host that reads as an email domain is left to the
   // pattern above. A placeholder (`<user>@<GPU_HOST>`) has no word character before the @.
   // A package or action spec (`actions/checkout@v4`, `pnpm@9.1.0`, `react@18.x`, `create-vite@latest`) is not a
   // machine, but only when the version or tag is the whole name: more name after it (`-`, `_`, a letter, `.` and a
   // letter or digit) or an scp path (`:` with no space) makes it a host. A prerelease counts as a version only
-  // under a known tag (`19.0.0-rc.1`). Four dotted numbers stay a host: that is an IPv4 address
+  // under a known tag (`19.0.0-rc.1`) or as a number after a three-part version (`1.0.0-0`). Four dotted numbers stay a host: that is an IPv4 address
   // (`smk@203.0.113.5`), not a version.
-  ["user@host", new RegExp(String.raw`\b[\w.%+-]+@(?!${EMAIL_DOMAIN})(?!${PACKAGE_VERSION})(?:\[[0-9a-f:.]+\]|[a-z0-9][\w-]*(?:\.[\w-]+)*)`, "gi")],
+  ["user@host", new RegExp(String.raw`${USER_AT}(?!${EMAIL_DOMAIN})(?!${PACKAGE_VERSION})(?:\[[0-9a-f:.]+\]|[a-z0-9][\w-]*(?:\.[\w-]+)*)`, "gi")],
 ];
 
 /** The private denylist, from the environment (a CI secret, never committed): one term per line or comma. */

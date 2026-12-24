@@ -127,6 +127,7 @@ describe("the opsec gate", () => {
   it.each([
     "actions/checkout@v4", "actions/checkout@v4.2.2", "pnpm@9.1.0", "react@18", "react@18.x", "react@19.0.0-rc.1", "next@15.0.0-canary.12",
     "vite@6.0.0-beta", "create-vite@latest", "eslint-config-next@next", "react@18/umd/react.js", "Use react@18.", "react@18: the default", "(react@next)",
+    "react@19.0.0-rc-66855b96-20241106", "react@19.0.0-canary-fd2b3e13d3-20241004", "p@1.0.0-0", "p@3.1-rc2", "react@18.2.0:12", "react@18.2.0:12:5",
   ])("passes a package or action version: %s", (text) => {
     expect(opsecHits(text)).toEqual([]);
   });
@@ -134,14 +135,35 @@ describe("the opsec gate", () => {
   it.each([
     "smk@3-box", "smk@3.1-box", "smk@3.box1", "smk@10.1.2-box", "smk@v2-box", "smk@v2.box1", "smk@next-box", "smk@next.lan1", "smk@latest-box",
     "smk@latest.lan1", "smk@NEXT-box", "smk@3d-box", "smk@nextbox", "smk@v2box", "smk@203.0.113.5",
+    "smk@v4-beta", "smk@22-slim", "smk@3.1-0", "smk@3.1-dev-bed", "smk@1.0.0-box", "smk@1.0.0-dev-box",
   ])("refuses a host whose name starts like a version or tag: %s", (target) => {
     for (const text of [`ssh ${target}`, `scp out ${target}:/data`, `Log in as ${target}.`]) {
       expect(opsecHits(text)).toEqual([{ kind: "user@host", match: target, line: 1 }]);
     }
   });
 
-  it.each(["smk@next:/data", "smk@latest:~/out", "smk@3:data"])("refuses an scp path on a host named like a version or tag: %s", (target) => {
+  it.each(["smk@next:/data", "smk@latest:~/out", "smk@3:data", "smk@3.1:12", "smk@3.1.2:12/data"])("refuses an scp path on a host named like a version or tag: %s", (target) => {
     expect(opsecHits(`scp out ${target}`).map((hit) => hit.kind)).toEqual(["user@host"]);
+  });
+
+  it.each(["-dev.", "-dev", "-", ".", ":", "-rc-"])("judges a long run after 1.0.0%s without slowing down", (separator) => {
+    for (const run of ["1".repeat(50_000), "1.".repeat(25_000), "1-".repeat(25_000)]) {
+      const started = performance.now();
+      expect(opsecHits(`a@1.0.0${separator}${run}x`).length).toBeGreaterThan(0);
+      expect(performance.now() - started).toBeLessThan(1000);
+    }
+  });
+
+  it("reads a long run of name characters once, and still refuses the user it ends in", () => {
+    const run = "a.".repeat(25_000);
+    const started = performance.now();
+    expect(opsecHits(run)).toEqual([]);
+    expect(opsecHits(`${run}smk@dragon`).map((hit) => hit.kind)).toEqual(["user@host"]);
+    expect(opsecHits("--smk@dragon\n.smk@b.example\n--@media").map((hit) => [hit.line, hit.kind])).toEqual([
+      [1, "user@host"],
+      [2, "email address"],
+    ]);
+    expect(performance.now() - started).toBeLessThan(1000);
   });
 
   it("matches the private denylist without echoing the term", () => {
