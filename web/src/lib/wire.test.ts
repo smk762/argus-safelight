@@ -124,6 +124,26 @@ describe("the opsec gate", () => {
     ]);
   });
 
+  it.each([
+    "actions/checkout@v4", "actions/checkout@v4.2.2", "pnpm@9.1.0", "react@18", "react@18.x", "react@19.0.0-rc.1", "next@15.0.0-canary.12",
+    "vite@6.0.0-beta", "create-vite@latest", "eslint-config-next@next", "react@18/umd/react.js", "Use react@18.", "react@18: the default", "(react@next)",
+  ])("passes a package or action version: %s", (text) => {
+    expect(opsecHits(text)).toEqual([]);
+  });
+
+  it.each([
+    "smk@3-box", "smk@3.1-box", "smk@3.box1", "smk@10.1.2-box", "smk@v2-box", "smk@v2.box1", "smk@next-box", "smk@next.lan1", "smk@latest-box",
+    "smk@latest.lan1", "smk@NEXT-box", "smk@3d-box", "smk@nextbox", "smk@v2box", "smk@203.0.113.5",
+  ])("refuses a host whose name starts like a version or tag: %s", (target) => {
+    for (const text of [`ssh ${target}`, `scp out ${target}:/data`, `Log in as ${target}.`]) {
+      expect(opsecHits(text)).toEqual([{ kind: "user@host", match: target, line: 1 }]);
+    }
+  });
+
+  it.each(["smk@next:/data", "smk@latest:~/out", "smk@3:data"])("refuses an scp path on a host named like a version or tag: %s", (target) => {
+    expect(opsecHits(`scp out ${target}`).map((hit) => hit.kind)).toEqual(["user@host"]);
+  });
+
   it("matches the private denylist without echoing the term", () => {
     const hits = opsecHits("hosted on Secret-Box today", ["secret-box"]);
     expect(hits).toEqual([{ kind: "denylisted term", match: "(withheld)", line: 1 }]);
