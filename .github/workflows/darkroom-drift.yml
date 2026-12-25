@@ -2,7 +2,8 @@ name: Darkroom drift
 
 # Keeps the docs, wire types and fixture at argus-darkroom's dev HEAD. When dev
 # has moved past the commit in web/schema/pins.json, this pulls it (through the
-# opsec gate), re-records the fixture, and opens a pull request into dev. A pull
+# opsec gate), re-records the fixture, and opens a pull request into dev, closing
+# the older sync pull request it supersedes. A pull
 # the gate refuses, or one that cannot run, opens an issue instead.
 #
 # A pull request opened with GITHUB_TOKEN does not start other workflows, so this
@@ -25,15 +26,15 @@ jobs:
   drift:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: dev
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 22
           cache: npm
           cache-dependency-path: web/package-lock.json
-      - uses: astral-sh/setup-uv@v6
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
       - run: npm ci
         working-directory: web
 
@@ -54,7 +55,14 @@ jobs:
             echo "moved=false" >> "$GITHUB_OUTPUT"
           else
             echo "moved=true" >> "$GITHUB_OUTPUT"
-            node -e 'const p=require("./web/schema/pins.json").darkroom;console.log(`short=${p.commit.slice(0,7)}\nversion=${p.version}`)' >> "$GITHUB_OUTPUT"
+            node -e '
+              const p = require("./web/schema/pins.json").darkroom;
+              const commit = String(p.commit ?? "");
+              const version = String(p.version ?? "");
+              if (!/^[0-9a-f]{40}$/.test(commit)) { console.error("pins commit is not 40 hex characters"); process.exit(1); }
+              if (!/^[0-9]+\.[0-9]+\.[0-9]+(?:[.+\-][0-9A-Za-z]+)*$/.test(version)) { console.error("pins version is not a version string"); process.exit(1); }
+              process.stdout.write(`short=${commit.slice(0,7)}\nversion=${version}\n`);
+            ' >> "$GITHUB_OUTPUT"
           fi
 
       - name: Checks
@@ -101,6 +109,32 @@ jobs:
             echo "Opened with GITHUB_TOKEN, so CI has not run on this PR: push to the branch, or close and reopen it, before merging."
           } > "$RUNNER_TEMP/body.md"
           gh pr create --base dev --head "$branch" --title "Sync to argus-darkroom dev @ $SHORT" --body-file "$RUNNER_TEMP/body.md"
+
+      # One sync PR at a time: an older one is stale once darkroom moves again, or once dev already carries its HEAD.
+      # A PR someone has pushed to stays open, so their fixes aren't closed with it.
+      - name: Close the sync pull requests this run supersedes
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CURRENT: ${{ steps.diff.outputs.moved == 'true' && format('sync/darkroom-{0}', steps.diff.outputs.short) || '' }}
+          BOT: 41898282+github-actions[bot]@users.noreply.github.com
+        run: |
+          if [ -n "$CURRENT" ]; then
+            current=$(gh pr list --state open --head "$CURRENT" --json number --jq '.[0].number // empty')
+            note="Superseded by #$current, which syncs a newer darkroom \`dev\`."
+            [ -n "$current" ] || { echo "No open PR for $CURRENT; leaving the others."; exit 0; }
+          else
+            note="\`dev\` already carries argus-darkroom's \`dev\` HEAD, so this sync is no longer needed."
+          fi
+          gh pr list --state open --base dev --limit 20 --json number,headRefName,commits \
+            --jq '.[] | select((.headRefName | startswith("sync/darkroom-")) and .headRefName != $ENV.CURRENT)
+                 | "\(.number) \(.headRefName) \(all(.commits[].authors[]; .email == $ENV.BOT))"' |
+          while read -r number branch botonly; do
+            if [ "$botonly" != "true" ]; then
+              echo "#$number ($branch) has commits from someone else; leaving it open."
+              continue
+            fi
+            gh pr close "$number" --delete-branch --comment "$note"
+          done
 
       - name: Report a pull that failed
         if: failure() && steps.pull.outcome == 'failure'

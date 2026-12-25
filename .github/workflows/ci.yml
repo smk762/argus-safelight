@@ -16,8 +16,8 @@ jobs:
       run:
         working-directory: web
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 22
           cache: npm
@@ -42,8 +42,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
-      - uses: actions/checkout@v4
-      - uses: astral-sh/setup-uv@v6
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
       - run: uv run --no-project --with pytest --with pillow pytest scripts -q
 
   # The Dragonhound shared design layer (web/vendor/dh) is vendored from dragonhound.dev/brand/v1 and must not be
@@ -53,8 +53,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 22
       - run: node web/vendor/dh/sync-shared.mjs --check . --against https://dragonhound.dev/brand/v1/manifest.json --allow-outdated
@@ -62,32 +62,36 @@ jobs:
   mock:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 22
       - name: Mock darkroom serves the fixture
         run: |
           node scripts/mock_darkroom.mjs &
-          sleep 1
-          curl -sf localhost:8106/health
+          curl --retry 20 --retry-connrefused --retry-delay 1 -sf localhost:8106/health
           curl -sf 'localhost:8106/records?page_size=100' | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{const n=JSON.parse(s).total;if(n<12)throw new Error("expected the fixture, got "+n)})'
           curl -sf -o /dev/null localhost:8106/image/fx-passed
           test "$(curl -s -o /dev/null -w '%{http_code}' localhost:8106/image/fx-deleted-illegal)" = 404
+          # CORS is a literal, never the request's Origin echoed back.
+          curl -s -D - -o /dev/null -H 'Origin: http://elsewhere.example' localhost:8106/health | grep -qi '^access-control-allow-origin: \*'
 
   # Property-based UI testing (Bombadil) through argus-ci's reusable bombadil.yml (argus-ci#12):
-  # drives a browser around the static demo (the committed tape, no darkroom) at random for 3
-  # minutes and checks web/bombadil/spec.ts in every state. Not required yet: continue-on-error
+  # drives a browser around the static demo (the committed tape, no darkroom) at random for 1
+  # minute and checks web/bombadil/spec.ts in every state. Not required yet: continue-on-error
   # stays until about two weeks of runs without a spurious failure.
+  # That key is an input of the pinned workflow (applied on the Bombadil step). Beside `uses:`
+  # GitHub rejects it and the workflow file never starts.
+  # The long run is bombadil-nightly.yml: 45 minutes, every night.
   bombadil:
-    uses: smk762/argus-ci/.github/workflows/bombadil.yml@v1
+    uses: smk762/argus-ci/.github/workflows/bombadil.yml@7e75c0a334a5f1d3daafe35771ddaf3b6887d960 # v1.3.0
     with:
       working-directory: web
       node-version: "22"
       build-command: npm run build:pages
       serve-dir: out
       specification: bombadil/spec.ts
-      time-limit: 3m
+      time-limit: 1m
       # Matches the devDependency that types the spec.
       bombadil-version: 0.7.10
       continue-on-error: true
@@ -95,4 +99,4 @@ jobs:
   suite-rules:
     # argus-ci suite rules: lint rules that each eliminate a finding class. New violations fail;
     # existing ones are in .suite-rules-baseline.json, which may only shrink.
-    uses: smk762/argus-ci/.github/workflows/suite-rules.yml@v1
+    uses: smk762/argus-ci/.github/workflows/suite-rules.yml@7e75c0a334a5f1d3daafe35771ddaf3b6887d960 # v1.3.0

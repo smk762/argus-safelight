@@ -168,7 +168,17 @@ for (const width of [1440, 390]) {
     const take = tape.takes.includes("fx-review-disagree") ? "fx-review-disagree" : tape.takes[0];
     await page.locator("select#take").selectOption(take);
     await page.getByRole("button", { name: "Check", exact: true }).click();
-    await page.waitForTimeout(400);
+    // Check shows what POST /preflight answered when the take was recorded: its outcome badge and mode.
+    const recorded = JSON.parse(await readFile(join(root, "data-tape", "takes", `${take}.json`), "utf8")).preflight;
+    check(recorded != null, `${tag}: take ${take} has no recorded pre-flight answer for Check to show`);
+    if (recorded) {
+      const panel = page.locator("section", { has: page.locator("#preflight-title") });
+      await panel.waitFor({ timeout: 5_000 }).catch(() => {});
+      const want = recorded.outcome === "ok" ? "clear" : recorded.outcome;
+      check((await panel.count()) === 1, `${tag}: Check showed no pre-flight verdict`);
+      check((await panel.getByText(want, { exact: true }).count()) > 0, `${tag}: Check did not show the recorded verdict (${want})`);
+      check((await panel.getByText(recorded.mode, { exact: true }).count()) > 0, `${tag}: Check did not show the recorded mode (${recorded.mode})`);
+    }
     await shot("compose");
     await page.getByRole("button", { name: "Generate", exact: true }).click();
     await page.waitForURL(`${origin}/`);
