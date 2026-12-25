@@ -2,16 +2,16 @@
   "darkroom": {
     "repo": "smk762/argus-darkroom",
     "branch": "dev",
-    "commit": "4bbca8ffd2183777c8f779af63b8422c1af42843",
-    "version": "0.1.4.dev179+g4bbca8f",
+    "commit": "f6b5dda9a85bff70c4a2d0574e4036829a6a0658",
+    "version": "0.1.4.dev214+gf6b5dda",
     "pypi": "argus-darkroom",
     "schema": {
       "path": "schema/darkroom-wire.schema.json",
       "sha256": "ef70afd811cbf300a8d6f9ff9c759b3b8e9a032c35e26ddb63d0292a74c84f53"
     },
     "docs": {
-      "README.md": "d9a15c7b854caa52a18c15a0da4e4e2ddf9f03beb86e879637c3c725af840513",
-      "spec.md": "bf9b624864f16505bcb4d864212d35374d7d2e15638aeda9acb77fe53605051c"
+      "README.md": "b3c915484a997444621c8a7b679159a3bea542dcbc1d83ab403713a888f2ca01",
+      "spec.md": "903b8a2a990fdc45b8c06615929523e74ebead64b4858a214eb4b6fcdace02a1"
     },
     "images": {}
   }
