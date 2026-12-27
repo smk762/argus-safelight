@@ -47,7 +47,7 @@ The house exceptions to its advice (Baseline widely available, no polyfills; shi
 How the static build works (one inlined flag, build-specific files, the tape deciding what can be fetched) is [ADR-0005](docs/adr/0005-the-hosted-demo-is-a-recorded-static-export-that-cannot-write.md); its CSP is [ADR-0008](docs/adr/0008-nonce-csp-live-hash-csp-static-no-server-rendered-style.md); what may go on the tape is [ADR-0006](docs/adr/0006-publish-only-approved-takes-and-never-generate-blocked-outcomes.md) and `docs/demo-recording.md`.
 
 - Components hide write controls in the demo rather than badge them.
-- **Dragonhound shared layer:** `web/vendor/dh` is vendored (dh-shared 1.2.11); `public/dh-theme.js` is a copy. The strip renders in the static build only, with `data-dh-site="safelight"`.
+- **Dragonhound shared layer:** `web/vendor/dh` is vendored (dh-shared 1.2.14); `public/dh-theme.js` is a copy. The strip renders in the static build only, with `data-dh-site="safelight"`.
 
 ## Conventions & gotchas
 
