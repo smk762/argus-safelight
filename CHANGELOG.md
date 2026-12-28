@@ -6,11 +6,7 @@ Safelight follows argus-darkroom's `dev` branch at a recorded commit (`web/schem
 
 ## [Unreleased]
 
-### Fixed
-
-- The opsec gate's `user@host` pattern is stricter about what counts as a package version. Specs such as `react@18`, `actions/checkout@v4` and `create-vite@latest` still pass.
-
-## [0.5.0] - 2026-12-21
+## [0.5.0] - 2026-12-28
 
 Checked against argus-darkroom `dev` @ `4bbca8f` (`0.1.4.dev179+g4bbca8f`).
 
@@ -24,6 +20,7 @@ Checked against argus-darkroom `dev` @ `4bbca8f` (`0.1.4.dev179+g4bbca8f`).
 - **The mock starts with devmode off, listens on loopback and refuses cross-site writes.** `DEVMODE` is off unless `.env` sets `DEVMODE=1` (`.env.example` leaves it commented out), so Purge all and the purge routes are gone by default. Run bare, the mock listens on `127.0.0.1` (`MOCK_HOST` changes it; `make mock` publishes it on `SAFELIGHT_BIND`; compose publishes it on `127.0.0.1` only). Any page may still read it, but a write (POST, DELETE) from a page on another host is a 403, as darkroom refuses writes from origins it does not list. A generation's `sampling.width` or `sampling.height` that is not an integer of at least 1 is a 422, as in darkroom, and an edge over 4096 is a 400. **Upgrading:** to keep Purge all against the mock, set `DEVMODE=1` in `.env`.
 - When `NEXT_PUBLIC_DARKROOM_URL` is unset, the web image's darkroom URL defaults to `http://localhost:${MOCK_PORT:-8106}` instead of a hardcoded port 8106. A URL set in `.env` still has to name the same port as `MOCK_PORT`.
 - `test_compose_bind.py` reads a `ports:` list across blank lines and without a final newline, instead of silently dropping the items after them.
+- The demo's shared bar links to vramstoker, which was Iris (dh-shared 1.2.14).
 - minimatch 11.0.13 (dev dependency, via typescript-eslint) in the lockfile.
 - CI calls argus-ci at its `v1.0.0` release, pinned by commit SHA, instead of the moving `@v1` tag; Dependabot proposes each later argus-ci release as a PR.
 - Dependabot waits 7 days after a release before proposing it.
@@ -37,6 +34,8 @@ Checked against argus-darkroom `dev` @ `4bbca8f` (`0.1.4.dev179+g4bbca8f`).
 
 ### Fixed
 
+- The opsec gate's `user@host` pattern is stricter about what counts as a package version. Specs such as `react@18`, `actions/checkout@v4` and `create-vite@latest` still pass.
+- On a record's page, the arrow keys work as soon as Previous and Next show.
 - The mock answers a `page` or `page_size` that is not an integer of at least 1 with a 422, as darkroom does, instead of a 200 with null paging.
 - The mock decides `minor-exposed` from the NudeNet score it records: with NudeNet down (`[nonude]`, `MOCK_NUDENET=0`) the rule can't fire, as in darkroom.
 - `make sync` skips a doc's image reference with no path (`?v=1`) or one naming a directory, instead of failing the pull on git's error.
