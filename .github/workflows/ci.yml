@@ -84,7 +84,7 @@ jobs:
   # GitHub rejects it and the workflow file never starts.
   # The long run is bombadil-nightly.yml: 45 minutes, every night.
   bombadil:
-    uses: smk762/argus-ci/.github/workflows/bombadil.yml@7e75c0a334a5f1d3daafe35771ddaf3b6887d960 # v1.3.0
+    uses: smk762/argus-ci/.github/workflows/bombadil.yml@0c81df89e7b32c9f5f852e0219a509ff81d7998f # v1.6.0
     with:
       working-directory: web
       node-version: "22"
@@ -99,4 +99,4 @@ jobs:
   suite-rules:
     # argus-ci suite rules: lint rules that each eliminate a finding class. New violations fail;
     # existing ones are in .suite-rules-baseline.json, which may only shrink.
-    uses: smk762/argus-ci/.github/workflows/suite-rules.yml@7e75c0a334a5f1d3daafe35771ddaf3b6887d960 # v1.3.0
+    uses: smk762/argus-ci/.github/workflows/suite-rules.yml@0c81df89e7b32c9f5f852e0219a509ff81d7998f # v1.6.0
