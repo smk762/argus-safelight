@@ -98,7 +98,8 @@ jobs:
     with:
       working-directory: web
       node-version: "22"
-      build-command: npm run build:pages
+      # A reusable workflow gets no OPSEC_DENYLIST: the web job checks the export against it, where the repo has it.
+      build-command: OPSEC_NO_DENYLIST=1 npm run build:pages
       serve-dir: out
       specification: bombadil/spec.ts
       time-limit: 1m
