@@ -8,11 +8,14 @@ services:
       context: .
       dockerfile: Dockerfile
       args:
-        NEXT_PUBLIC_DARKROOM_URL: ${NEXT_PUBLIC_DARKROOM_URL:-http://localhost:8106}
+        NEXT_PUBLIC_DARKROOM_URL: ${NEXT_PUBLIC_DARKROOM_URL:-http://localhost:${MOCK_PORT:-8106}}
     environment:
       - PORT=${PORT:-3097}
     ports:
-      - "${PORT:-3097}:${PORT:-3097}"
+      # SAFELIGHT_BIND: the host address the UI publishes on. Loopback unless
+      # .env names this host's LAN address; never 0.0.0.0. The mock stays on
+      # loopback: DEVMODE opens purge routes, and those have no auth.
+      - "${SAFELIGHT_BIND:-127.0.0.1}:${PORT:-3097}:${PORT:-3097}"
     depends_on:
       mock-darkroom:
         condition: service_started
@@ -29,14 +32,19 @@ services:
       - ./fixture:/repo/fixture:ro
     environment:
       - MOCK_PORT=8106
+      # Every interface inside the container; the host side is the ports line below.
+      - MOCK_HOST=0.0.0.0
       # DEVMODE=1 in .env is what darkroom's compose maps to ARGUS_DARKROOM_DEVMODE;
       # the mock reads the same name so the purge button appears the same way.
-      - MOCK_DEVMODE=${DEVMODE-1}
+      # Off unless .env turns it on: it opens the purge routes.
+      - MOCK_DEVMODE=${DEVMODE:-0}
       - MOCK_NSFW_ALLOWED=${MOCK_NSFW_ALLOWED-1}
       - MOCK_OLLAMA=${MOCK_OLLAMA-1}
       - MOCK_SINGGUARD=${MOCK_SINGGUARD-1}
       - MOCK_NUDENET=${MOCK_NUDENET-1}
       - MOCK_AGE=${MOCK_AGE-1}
     ports:
-      - "${MOCK_PORT:-8106}:8106"
+      # Loopback only, even when SAFELIGHT_BIND is a LAN address. The mock has
+      # no auth, and MOCK_DEVMODE opens the purge routes.
+      - "127.0.0.1:${MOCK_PORT:-8106}:8106"
     restart: unless-stopped

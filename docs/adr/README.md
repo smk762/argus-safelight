@@ -33,5 +33,8 @@ until a person accepts each one.
 | [0008](0008-nonce-csp-live-hash-csp-static-no-server-rendered-style.md) | A nonce CSP when live, a hash CSP when static, and no server-rendered style | proposed | 2026-11-12 |
 | [0009](0009-keep-input-pixels-in-memory-only.md) | Keep input image pixels in memory only, and send them with Generate alone | proposed | 2026-11-13 |
 | [0010](0010-offer-only-what-darkroom-workflows-render.md) | Offer only what darkroom's workflows render, and test it against darkroom's demo, never a GPU | proposed | 2026-11-12 |
+| [0011](0011-gate-imported-images-and-refuse-raster-metadata.md) | Gate darkroom's imported images like its docs, and refuse raster metadata rather than strip it | accepted | 2026-12-03 |
+| [0012](0012-read-a-rasters-container-and-refuse-any-metadata-or-unread-format.md) | Read an imported raster's container, and refuse any metadata in it or any format the gate can't read | proposed | 2026-12-06 |
+| [0013](0013-publish-the-mock-on-loopback-and-the-ui-on-safelight-bind.md) | Publish the mock on loopback only, and the UI on SAFELIGHT_BIND | proposed | 2026-12-16 |
 
 `0000-template.md` is cortex's template, not a decision; its link to ADR-0001 points at cortex's record.

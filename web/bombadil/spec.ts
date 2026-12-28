@@ -1,7 +1,7 @@
 // Bombadil specification for the static demo (`npm run build:pages`: the recorded tape, no
 // darkroom). argus-ci's reusable bombadil.yml runs it on every PR (.github/workflows/ci.yml, job
 // `bombadil`): Bombadil drives a browser around out/ at random (clicks, typing, scrolling,
-// back/reload) for 3 minutes and checks every property below in each state.
+// back/reload) for a minute (45 minutes a night) and checks every property below in each state.
 //
 // Locally, after `npm run build:pages`, serve out/ on :4173 and run:
 //

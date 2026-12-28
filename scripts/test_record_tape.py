@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import argparse
 import json
+import urllib.error
 from pathlib import Path
 
 import pytest
@@ -100,3 +102,27 @@ def test_a_blocked_record_keeps_no_nudenet_class() -> None:
     assert out["guard"]["nudenet"]["labels"] == {} and out["guard"]["nudenet"]["detections"] == []
     assert out["guard"]["nudenet"]["exposed_score"] == record["guard"]["nudenet"]["exposed_score"]
 
+
+
+@pytest.mark.parametrize("url", ["file:///etc/passwd", "ftp://darkroom:8106", "localhost:8106", "http://"])
+def test_the_darkroom_url_must_be_http(url: str) -> None:
+    with pytest.raises(argparse.ArgumentTypeError):
+        record_tape.darkroom_url(url)
+
+
+@pytest.mark.parametrize("url", ["file:///etc/passwd", "ftp://darkroom:8106/health"])
+def test_http_opens_nothing_but_http(url: str) -> None:
+    with pytest.raises(ValueError):
+        record_tape.http("GET", url)
+
+
+@pytest.mark.parametrize("url", ["file:///etc/passwd", "ftp://darkroom:8106/health", "data:,x"])
+def test_the_opener_has_no_handler_but_http(url: str) -> None:
+    # Behind the scheme check, so a URL that slipped past it still opens nothing.
+    with pytest.raises(urllib.error.URLError, match="unknown url type"):
+        record_tape.HTTP_ONLY.open(url, timeout=1)
+
+
+def test_an_http_darkroom_url_is_kept_without_its_trailing_slash() -> None:
+    assert record_tape.darkroom_url("http://localhost:8106/") == "http://localhost:8106"
+    assert record_tape.darkroom_url("https://darkroom.example") == "https://darkroom.example"

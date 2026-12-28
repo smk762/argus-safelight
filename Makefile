@@ -3,14 +3,24 @@ HOST_NPM := $(shell command -v npm 2>/dev/null)
 DOCKER_RUN = docker run --rm -u $$(id -u):$$(id -g) -e HOME=/tmp -v $(CURDIR):/repo $(1) node:22-bookworm-slim
 DOCKER_NPM = $(call DOCKER_RUN,-w /repo/web $(1)) npm
 # A container sees none of the caller's environment. `-e NAME` forwards a variable when it is set and nothing when it is not.
-WEB_ENV = -e NEXT_PUBLIC_DARKROOM_URL -e SAFELIGHT_DEV_ORIGINS -e NEXT_PUBLIC_SAFELIGHT_TAPE_URL -e SAFELIGHT_TAPE_DIR
+# Docker forwards only the names listed here. A recipe that sets one of these in front of $(NPM) reaches the
+# container; a name left off this list is dropped and the build falls back to its default.
+WEB_ENV = -e NEXT_PUBLIC_DARKROOM_URL -e NEXT_PUBLIC_SITE_URL -e SAFELIGHT_DEV_ORIGINS -e NEXT_PUBLIC_SAFELIGHT_TAPE_URL -e SAFELIGHT_TAPE_DIR
 MOCK_ENV = $(foreach name,NSFW_ALLOWED DEVMODE OLLAMA SINGGUARD NUDENET AGE STEP_MS SCAN_MS,-e MOCK_$(name))
 NPM ?= $(if $(HOST_NPM),npm,$(call DOCKER_NPM,$(WEB_ENV)))
-NPM_DEV ?= $(if $(HOST_NPM),npm,$(call DOCKER_NPM,-p $(PORT):$(PORT) $(WEB_ENV)))
-NODE ?= $(if $(HOST_NPM),node,$(call DOCKER_RUN,-w /repo -p $(MOCK_PORT):$(MOCK_PORT) -e MOCK_PORT=$(MOCK_PORT) $(MOCK_ENV)) node)
+# Publish the dev server on SAFELIGHT_BIND, loopback by default, the same way `make mock` is published.
+NPM_DEV ?= $(if $(HOST_NPM),npm,$(call DOCKER_NPM,-p $(SAFELIGHT_BIND):$(PORT):$(PORT) $(WEB_ENV)))
+# Host node listens on SAFELIGHT_BIND. Inside the dev container next must listen on every interface or the
+# published port never reaches it; the host side of that publish is still SAFELIGHT_BIND.
+DEV_HOSTNAME := $(if $(HOST_NPM),$(SAFELIGHT_BIND),0.0.0.0)
+# `make mock` is reached on SAFELIGHT_BIND, loopback by default: host node listens there unless MOCK_HOST is set;
+# in Docker it binds every interface inside its container and is published on SAFELIGHT_BIND. Compose is stricter
+# and publishes the mock on loopback only, because DEVMODE opens purge routes that have no auth.
+NODE ?= $(if $(HOST_NPM),MOCK_HOST=$${MOCK_HOST:-$(SAFELIGHT_BIND)} node,$(call DOCKER_RUN,-w /repo -p $(SAFELIGHT_BIND):$(MOCK_PORT):$(MOCK_PORT) -e MOCK_PORT=$(MOCK_PORT) -e MOCK_HOST=0.0.0.0 $(MOCK_ENV)) node)
 UV ?= uv
 PORT ?= 3097
 MOCK_PORT ?= 8106
+SAFELIGHT_BIND ?= 127.0.0.1
 
 .PHONY: help install dev mock fixture sync wire build test test-scripts lint check clean tape-sample sample-tape tape pages shared-check browser-check
 
@@ -21,7 +31,7 @@ install:  ## Web dependencies
 	cd web && $(NPM) ci
 
 dev:  ## next dev on :$(PORT), calling darkroom at NEXT_PUBLIC_DARKROOM_URL (default http://localhost:8106)
-	cd web && $(NPM_DEV) run dev -- --hostname 0.0.0.0 --port $(PORT)
+	cd web && $(NPM_DEV) run dev -- --hostname $(DEV_HOSTNAME) --port $(PORT)
 
 mock:  ## Serve the fixture as a darkroom on :$(MOCK_PORT) (no GPU)
 	$(NODE) scripts/mock_darkroom.mjs

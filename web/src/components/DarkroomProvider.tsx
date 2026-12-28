@@ -39,11 +39,14 @@ export function DarkroomProvider({ children }: { children: ReactNode }) {
   const [loadedTick, setLoadedTick] = useState(-1);
   const loading = loadedTick !== tick;
   const catalogue = useRef({ loaded: false, comfyui: false });
+  /** Catalogue loads in flight. A health poll must not clear an error one of them just set. */
+  const catalogueLoads = useRef(0);
 
   const reload = useCallback(() => setTick((value) => value + 1), []);
 
   useEffect(() => {
     let cancelled = false;
+    catalogueLoads.current += 1;
     (async () => {
       try {
         const [nextHealth, nextPolicies, nextModels] = await Promise.all([getHealth(), getPolicies(), getModels()]);
@@ -58,6 +61,7 @@ export function DarkroomProvider({ children }: { children: ReactNode }) {
         if (cancelled) return;
         setError(caught instanceof ApiError || caught instanceof Error ? caught.message : String(caught));
       } finally {
+        catalogueLoads.current -= 1;
         if (!cancelled) setLoadedTick(tick);
       }
     })();
@@ -69,17 +73,31 @@ export function DarkroomProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     // A recording's /health never changes: nothing to poll.
     if (staticDemo()) return;
-    const timer = setInterval(async () => {
-      try {
-        const next = await getHealth();
-        setHealth(next);
-        setError(null);
-        if (!catalogue.current.loaded || (next.backends.comfyui && !catalogue.current.comfyui)) reload();
-      } catch (caught) {
-        setError(caught instanceof Error ? caught.message : String(caught));
-      }
+    let cancelled = false;
+    let generation = 0;
+    const timer = setInterval(() => {
+      const mine = ++generation;
+      void (async () => {
+        try {
+          const next = await getHealth();
+          // A slower poll must not overwrite a newer one, and nothing applies after unmount.
+          if (cancelled || mine !== generation) return;
+          setHealth(next);
+          // A catalogue load owns its error until it finishes. A poll that only reached /health must not
+          // clear one, and must not clear one while a load is still in flight.
+          if (catalogue.current.loaded && catalogueLoads.current === 0) setError(null);
+          if (!catalogue.current.loaded || (next.backends.comfyui && !catalogue.current.comfyui)) reload();
+        } catch (caught) {
+          if (cancelled || mine !== generation) return;
+          setError(caught instanceof Error ? caught.message : String(caught));
+        }
+      })();
     }, HEALTH_POLL_MS);
-    return () => clearInterval(timer);
+    return () => {
+      cancelled = true;
+      generation += 1;
+      clearInterval(timer);
+    };
   }, [reload]);
 
   const value = useMemo<Darkroom>(() => ({ health, policies, models, error, loading, reload, tape }), [health, policies, models, error, loading, reload, tape]);

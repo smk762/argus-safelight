@@ -98,15 +98,19 @@ export function versionFromDescribe(describe) {
 }
 
 /** Relative images a doc references; remote ones (badges) are dropped at render, never fetched. */
-function relativeImages(markdown) {
+export function relativeImages(markdown) {
   const found = new Set();
   for (const match of markdown.matchAll(/!\[[^\]]*\]\(\s*<?([^)\s>]+)>?(?:\s+"[^"]*")?\s*\)/g)) found.add(match[1]);
   for (const match of markdown.matchAll(/<img[^>]*\ssrc=["']([^"']+)["']/gi)) found.add(match[1]);
   // Only paths inside the repo: `../` would read and write outside darkroom's checkout and `public/docs/darkroom/`.
   return [...found]
     .filter((src) => !/^[a-z][a-z0-9+.-]*:|^\/\/|^#/i.test(src))
-    .map((src) => posix.normalize(src.split(/[?#]/)[0]))
-    .filter((src) => !src.startsWith("../") && !src.startsWith("/"));
+    .map((src) => src.split(/[?#]/)[0])
+    // A reference with no path (`?v=1`) or one that names a directory (`./`, `docs/`) is no image to fetch; normalized,
+    // it would ask git for `HEAD:<dir>` and fail the pull with git's error instead of skipping it.
+    .filter((src) => src !== "")
+    .map((src) => posix.normalize(src))
+    .filter((src) => src !== "." && !src.endsWith("/") && !src.startsWith("../") && !src.startsWith("/"));
 }
 
 function gateOrThrow(label, text) {
@@ -114,6 +118,159 @@ function gateOrThrow(label, text) {
   if (hits.length === 0) return;
   const lines = hits.map((hit) => `  ${label}:${hit.line}: ${hit.kind}: ${hit.match}`);
   throw new Error(`opsec gate refused ${label}; fix it in darkroom, nothing is redacted here:\n${lines.join("\n")}`);
+}
+
+// Raster metadata the gate can't read as text can name an author, a machine, a path or a place, so an image that
+// carries any is refused rather than stripped, like a doc. Each container is walked chunk by chunk, so a marker that
+// happens to sit in pixel data refuses nothing, and a raster in no format read here is refused: the gate fails closed.
+
+const ascii = (buffer, at, length) => buffer.toString("latin1", at, at + length);
+
+/** PNG: every chunk that carries text or EXIF (tEXt, zTXt, iTXt, eXIf). Bytes after IEND are refused. */
+function pngMetadata(buffer) {
+  const found = [];
+  for (let at = 8; at + 8 <= buffer.length; ) {
+    const length = buffer.readUInt32BE(at);
+    const type = ascii(buffer, at + 4, 4);
+    if (["tEXt", "zTXt", "iTXt", "eXIf"].includes(type)) found.push(`a PNG ${type} chunk`);
+    const next = at + 12 + length;
+    if (next > buffer.length) return [...found, "a truncated PNG"];
+    if (type === "IEND") return next < buffer.length ? [...found, "bytes after the PNG IEND"] : found;
+    at = next;
+  }
+  return [...found, "a truncated PNG"];
+}
+
+/** Entropy-coded scan data, up to the next marker. A stuffed `FF 00` and restart markers (RST0–RST7) stay in the scan. */
+function skipJpegEntropy(buffer, at) {
+  while (at < buffer.length) {
+    if (buffer[at] !== 0xff) {
+      at += 1;
+      continue;
+    }
+    let next = at + 1;
+    while (next < buffer.length && buffer[next] === 0xff) next += 1;
+    if (next >= buffer.length) return buffer.length;
+    const marker = buffer[next];
+    if (marker === 0x00 || (marker >= 0xd0 && marker <= 0xd7)) {
+      at = next + 1;
+      continue;
+    }
+    return next - 1;
+  }
+  return buffer.length;
+}
+
+/** JPEG: APP1 (EXIF or XMP), APP13 (Photoshop/IPTC) and COM segments, through every scan to EOI. */
+function jpegMetadata(buffer) {
+  const found = [];
+  for (let at = 2; at + 1 < buffer.length; ) {
+    if (buffer[at] !== 0xff) return [...found, "a malformed JPEG"];
+    const marker = buffer[at + 1];
+    if (marker === 0xff) {
+      at += 1;
+      continue;
+    }
+    if (marker === 0xd9) return at + 2 < buffer.length ? [...found, "bytes after the JPEG EOI"] : found;
+    if ((marker >= 0xd0 && marker <= 0xd7) || marker === 0x01) {
+      at += 2;
+      continue;
+    }
+    if (at + 4 > buffer.length) return [...found, "a truncated JPEG"];
+    const length = buffer.readUInt16BE(at + 2);
+    if (length < 2 || at + 2 + length > buffer.length) return [...found, "a truncated JPEG"];
+    if (marker === 0xda) {
+      at = skipJpegEntropy(buffer, at + 2 + length);
+      continue;
+    }
+    if (marker === 0xe1) found.push(ascii(buffer, at + 4, 4) === "Exif" ? "JPEG EXIF" : "a JPEG APP1 segment (XMP)");
+    else if (marker === 0xed) found.push("a JPEG APP13 segment (IPTC)");
+    else if (marker === 0xfe) found.push("a JPEG comment");
+    at += 2 + length;
+  }
+  return [...found, "a truncated JPEG"];
+}
+
+/** GIF: comment extensions and application extensions other than looping (XMP rides in one). */
+function gifMetadata(buffer) {
+  const found = [];
+  const skipSubBlocks = (at) => {
+    while (at < buffer.length && buffer[at] !== 0) at += buffer[at] + 1;
+    return at + 1;
+  };
+  let at = 13;
+  if (buffer[10] & 0x80) at += 3 * 2 ** ((buffer[10] & 0x07) + 1);
+  while (at < buffer.length) {
+    const block = buffer[at];
+    if (block === 0x3b) return at + 1 < buffer.length ? [...found, "bytes after the GIF trailer"] : found;
+    if (block === 0x21) {
+      const label = buffer[at + 1];
+      if (label === 0xfe) found.push("a GIF comment");
+      if (label === 0xff && !["NETSCAPE2.0", "ANIMEXTS1.0"].includes(ascii(buffer, at + 3, 11))) found.push("a GIF application extension (XMP)");
+      if (label === 0x01) found.push("a GIF plain-text extension");
+      at = skipSubBlocks(at + 2);
+    } else if (block === 0x2c) {
+      const flags = buffer[at + 9];
+      at += 10;
+      if (flags & 0x80) at += 3 * 2 ** ((flags & 0x07) + 1);
+      at = skipSubBlocks(at + 1);
+    } else return [...found, "a malformed GIF"];
+  }
+  return [...found, "a truncated GIF"];
+}
+
+/** WebP: EXIF and XMP chunks. A chunk past the end of the buffer, or bytes left over, is refused. */
+function webpMetadata(buffer) {
+  const found = [];
+  let at = 12;
+  while (at + 8 <= buffer.length) {
+    const type = ascii(buffer, at, 4);
+    const size = buffer.readUInt32LE(at + 4);
+    const next = at + 8 + size + (size & 1);
+    if (next > buffer.length) return [...found, "a truncated WebP"];
+    if (type === "EXIF") found.push("a WebP EXIF chunk");
+    if (type === "XMP ") found.push("a WebP XMP chunk");
+    at = next;
+  }
+  if (at !== buffer.length) return [...found, "a malformed WebP"];
+  return found;
+}
+
+/** The metadata reader for a raster's format, by its magic bytes; null for anything else. */
+function rasterReader(buffer) {
+  if (buffer.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]))) return pngMetadata;
+  if (buffer[0] === 0xff && buffer[1] === 0xd8) return jpegMetadata;
+  if (/^GIF8[79]a$/.test(ascii(buffer, 0, 6))) return gifMetadata;
+  if (ascii(buffer, 0, 4) === "RIFF" && ascii(buffer, 8, 4) === "WEBP") return webpMetadata;
+  return null;
+}
+
+/**
+ * Why an imported image may not be published: opsec hits in an SVG or any other image that decodes as UTF-8 text,
+ * or the metadata a raster carries. Empty when it may.
+ * @param {string} path @param {Uint8Array} bytes @param {string[]} denylist @returns {string[]}
+ */
+export function imageProblems(path, bytes, denylist = []) {
+  const buffer = Buffer.from(bytes);
+  // The format first: a raster whose bytes all happen to be ASCII would otherwise read as text and skip its metadata.
+  const reader = rasterReader(buffer);
+  if (reader) {
+    let found;
+    try {
+      found = reader(buffer);
+    } catch {
+      found = ["a malformed image"];
+    }
+    return [...new Set(found)].map((what) => `${path}: carries ${what}; refused, fix it in darkroom`);
+  }
+  let text = null;
+  try {
+    text = new TextDecoder("utf-8", { fatal: true }).decode(buffer);
+  } catch {
+    // not text either
+  }
+  if (text === null && !path.toLowerCase().endsWith(".svg")) return [`${path}: carries no format the gate reads (PNG, JPEG, GIF, WebP or SVG); refused, fix it in darkroom`];
+  return opsecHits(text ?? buffer.toString("latin1"), denylist).map((hit) => `${path}:${hit.line}: opsec: ${hit.kind}: ${hit.match}`);
 }
 
 async function pull(listed, source) {
@@ -134,6 +291,8 @@ async function pull(listed, source) {
     for (const [path, text] of Object.entries(docs)) {
       for (const src of relativeImages(text)) images[posix.join(posix.dirname(path), src)] = show(posix.join(posix.dirname(path), src));
     }
+    const refused = Object.entries(images).flatMap(([path, bytes]) => imageProblems(path, bytes, denylistFromEnv()));
+    if (refused.length > 0) throw new Error(`opsec gate refused an image; fix it in darkroom, nothing is redacted here:\n  ${refused.join("\n  ")}`);
 
     await writeFile(schemaPath, schemaText);
     await rm(docsDir, { recursive: true, force: true });
@@ -194,7 +353,8 @@ async function check(pin) {
       const data = await readFile(join(dir, path), binary ? undefined : "utf8").catch(() => null);
       if (data === null) problems.push(`${rel(join(dir, path))} is missing`);
       else if (sha256(data) !== hash) problems.push(`${rel(join(dir, path))} is not darkroom's ${label} at ${pin.commit.slice(0, 7)}`);
-      else if (!binary) for (const hit of opsecHits(data, denylistFromEnv())) problems.push(`${rel(join(dir, path))}:${hit.line}: opsec: ${hit.kind}: ${hit.match}`);
+      else if (binary) problems.push(...imageProblems(rel(join(dir, path)), data, denylistFromEnv()));
+      else for (const hit of opsecHits(data, denylistFromEnv())) problems.push(`${rel(join(dir, path))}:${hit.line}: opsec: ${hit.kind}: ${hit.match}`);
     }
   }
 

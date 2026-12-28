@@ -1,4 +1,4 @@
-import type { CheckpointOption, Models, RequestSampling, WorkflowInfo } from "./types";
+import type { CheckpointOption, Models, RequestSampling, WorkflowInfo, WorkflowMode } from "./types";
 
 /**
  * What darkroom can render, from `/models`. Darkroom picks a workflow template per request by the checkpoint's family
@@ -13,8 +13,8 @@ export type RenderMode = "txt2img" | "img2img" | "inpaint";
 
 export const MODE_LABEL: Record<RenderMode, string> = { txt2img: "text-to-image", img2img: "image-to-image", inpaint: "inpainting" };
 
-/** A template's mode. Absent before darkroom's img2img, when every template was text-to-image. */
-export const workflowMode = (workflow: WorkflowInfo): RenderMode => workflow.mode ?? "txt2img";
+/** A template's mode. Absent before darkroom's img2img, when every template was text-to-image. The form offers no pose input, so a pose mode never matches a `RenderMode`. */
+export const workflowMode = (workflow: WorkflowInfo): WorkflowMode => workflow.mode ?? "txt2img";
 
 /** The LoRA counts darkroom renders the checkpoint with in this mode (`lora_counts`, `img2img_lora_counts`, `inpaint_lora_counts`). */
 export function modeCounts(checkpoint: CheckpointOption, mode: RenderMode): number[] {
