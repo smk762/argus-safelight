@@ -43,6 +43,8 @@ jobs:
         working-directory: web
         env:
           OPSEC_DENYLIST: ${{ secrets.OPSEC_DENYLIST }}
+          # Without the secret, the built-in patterns alone (the gate refuses to run in GitHub Actions unless told so).
+          OPSEC_NO_DENYLIST: ${{ secrets.OPSEC_DENYLIST == '' && '1' || '' }}
         run: npm run darkroom:pull 2>&1 | tee "$RUNNER_TEMP/pull.log"; exit "${PIPESTATUS[0]}"
 
       - name: Re-record the fixture at that version
