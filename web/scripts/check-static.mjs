@@ -17,7 +17,7 @@ import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join, relative, sep } from "node:path";
 import { pathToFileURL } from "node:url";
 
-import { denylistFromEnv, opsecHits } from "./opsec.mjs";
+import { denylistFromEnv, opsecFindings } from "@dragonhound/argus-cortex/opsec";
 
 const SERVED = new Set(["passed", "review"]);
 const WITHHELD = /^\[withheld: [^\]]*\]$/;
@@ -103,7 +103,7 @@ export function tapeProblems(root, denylist = []) {
     }
   }
   for (const path of list(root).filter((f) => f.endsWith(".json"))) {
-    for (const hit of opsecHits(readFileSync(path, "utf8"), denylist)) problems.push(`${path}:${hit.line}: ${hit.kind} (${hit.match})`);
+    for (const hit of opsecFindings(readFileSync(path, "utf8"), denylist)) problems.push(`${path}:${hit.line}: ${hit.rule} (${hit.match})`);
   }
   return problems;
 }
@@ -135,7 +135,7 @@ function main() {
     const h1s = readFileSync(home, "utf8").match(/<h1[\s>]/g)?.length ?? 0;
     if (h1s !== 1) problems.push(`${home} has ${h1s} <h1> elements, not one`);
   } else problems.push(`no ${home}`);
-  problems.push(...tapeProblems(join(out, tapeDir), denylistFromEnv()));
+  problems.push(...tapeProblems(join(out, tapeDir), denylistFromEnv(process.env)));
 
   if (problems.length) {
     console.error(`check-static: ${problems.length} problem(s)\n  ${problems.join("\n  ")}`);

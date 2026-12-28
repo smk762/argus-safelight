@@ -43,7 +43,7 @@ function check(tape: { records: object[]; takes: string[] }, takes: Record<strin
   writeFileSync(join(root, "tape.json"), JSON.stringify({ files: {}, veiled: [], ...tape }));
   for (const [id, take] of Object.entries(takes)) writeFileSync(join(root, "takes", `${id}.json`), JSON.stringify(take));
   // No OPSEC_DENYLIST: a CI secret must not decide what this test sees.
-  const env = { ...process.env, OPSEC_DENYLIST: "", NEXT_PUBLIC_SAFELIGHT_TAPE_URL: "" };
+  const env = { ...process.env, OPSEC_DENYLIST: "", OPSEC_NO_DENYLIST: "1", NEXT_PUBLIC_SAFELIGHT_TAPE_URL: "" };
   const run = spawnSync(process.execPath, [SCRIPT, outArg(out)], { encoding: "utf8", env });
   return { status: run.status, problems: run.stderr.split("\n").slice(1).map((line) => line.trim()).filter(Boolean), stderr: run.stderr };
 }
