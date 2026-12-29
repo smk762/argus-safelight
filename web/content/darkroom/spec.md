@@ -18,12 +18,12 @@ Do not rebuild these.
 
 - **ComfyUI** (`:8188`) generates. Darkroom sends it a workflow and collects the image over the websocket. Image-to-image needs one custom node of darkroom's own, `DarkroomLoadImageBase64` (vendored in `comfyui/`), which reads the input image from a base64 string in the graph instead of from ComfyUI's `input/` folder. Inpainting also needs `DarkroomLoadMaskBase64`, in the same file, which does the same for the mask.
 - **Ollama** (`:11434`), optional, expands a short prompt. It is never a guard.
-- **SingGuard server**: agent-composer's `/api/guard/check` (`:9150`, Ollama GGUF `SingGuard-4b`). It accepts `input`, an optional `image_base64`, `input_role`, `policy` text and `thinking` (`fast`, `fast-slow`, `slow`, `cascade`), and answers `{safe, verdict, rule, rule_text, explanation, categories, model, thinking, elapsed_ms}`. A text-only check (no image) is how pre-flight works. Darkroom depends on that PR (agent-composer #4) being merged. A separate argus moderation-service package may replace it later; the client must not care which.
+- **SingGuard server**: argus-retina's `/api/guard/check` (`:8134`, `SingGuard-4b`). It accepts `input`, an optional `image_base64`, `input_role`, `policy` text and `thinking` (`fast`, `fast-slow`, `slow`, `cascade`), and answers `{safe, verdict, rule, explanation, categories, model, thinking, elapsed_ms}`. A text-only check (no image) is how pre-flight works. Darkroom reaches it only through cortex's `SingGuardClient`, so any server that answers this contract will do.
 - **NudeNet server**, over HTTP. Never imported (AGPL).
-- **argus-cortex** (`>=0.4.6,<0.5`):
+- **argus-cortex** (the version `pyproject.toml` pins):
   - `moderation.SingGuardClient` / `NudeNetClient` / `exposed_score`.
-  - New in 0.4.2: `SingGuardClient.check_text()`, and `moderation.policies`: the named policy texts (moved from curator's `guard.py`) and the per-policy table of illegal rules.
-  - `server.WriteGuard` / `cross_site_refuse` / `env_flag`.
+  - `SingGuardClient.check_text()`, and `moderation.policies`: the named policy texts (moved from curator's `guard.py`) and the per-policy table of illegal rules.
+  - `server.WriteGuard` / `HostGuard` / `BodyCap` / `cross_site_refuse` / `env_flag`.
   - `wire.make_versioned_base` and `render_schema` for the record's wire schema.
 - **curator's face and age pipeline** (`argus_curator.faces.detect_faces`, `argus_curator.mivolo`). It is optional, behind darkroom's `[age]` extra, which pulls `argus-curator[faces]` and runs in process. `detect_faces` takes `(rel, abs, bytes)` items, so the image is judged from memory and nothing is written to disk. MiVOLO needs its ONNX file (`mivolo-convert`). When the extra or the weights are missing, the age check is skipped and `/health` says so.
 - **proof's generation models.** `ModelRef`, `LoRARef` and `SamplingParams` already describe a reproducible run. Darkroom copies their field names exactly and does not import proof. They move into cortex with the ComfyUI transport later, and identical fields make that move a rename.
@@ -48,22 +48,22 @@ The comparison between the isolated scan and the with-prompt scan is the point o
 
 ### Input image
 
-Image-to-image adds a second input, the caller's image, and so a second pre-flight. A request carries it as `init_image` (`data_base64`: PNG, JPEG or WebP, at most 16 MiB decoded and 4096 px on an edge; `denoise` from 0.05 to 1.0, default 0.5). Anything that does not decode is a 400 before any check runs.
+Image-to-image adds a second input, the caller's image, and so a second pre-flight. A request carries it as `init_image` (`data_base64`: PNG, JPEG or WebP, a file of at most 16 MiB and at most 4096 px on an edge; `denoise` from 0.05 to 1.0, default 0.5). The 16 MiB bounds the file, that is, the bytes the base64 stands for, not the pixels. The edge bounds the pixels: it is read from the file's header and refused before any pixel is decoded, so one decoded image is at most 4096 x 4096 pixels (64 MiB at 4 bytes each). Masks and pose photos go through the same decoder with the same limits. Anything that does not decode, or is over a limit, is a 400 before any check runs.
 
 - **One image, judged and rendered.** The input is decoded once, turned upright by its EXIF orientation, made RGB and re-encoded as a PNG with no metadata. That PNG is what the checks see and what ComfyUI gets, so no second frame, alpha channel or colour profile can differ between the two.
 - **The same checks as an output.** After the text pre-flight passes: SingGuard isolated and with the framed prompt, under every selected policy, NudeNet, and the age estimate when available, then the [outcome table](#verdicts) with the request's enforcing policy and threshold. The age estimate is never sent to SingGuard.
 - **Only `passed` goes on.** An output may be served behind a shield (`review`); an input may not. `deleted`, `omitted`, `review`, and an enforcing cell that is `unchecked` all refuse: outcome **refused**, `outcome_reason` `input image: <the input's reason>`, `critical` as the input's own decision says (illegal and `minor-exposed` are critical). Under an NSFW enforcing policy an adult input with exposure passes, as an output would, and the output is judged on its own.
-- **Never written.** Nothing is written for a refused input except the record. A passed input is not written either: it travels to ComfyUI as base64 inside the prompt graph, to `DarkroomLoadImageBase64`, and darkroom's existing `/history` delete after the run removes it with the prompt. ComfyUI's stock `LoadImage` would need the file in its `input/` folder, so a template with any node that loads an image is refused at load. The caller keeps its own input; darkroom keeps its hashes.
+- **Never written.** Nothing is written for a refused input except the record. A passed input is not written either: it travels to ComfyUI as base64 inside the prompt graph, to `DarkroomLoadImageBase64`, and darkroom's existing `/history` delete after the run removes it with the prompt. ComfyUI's stock `LoadImage` would need the file in its `input/` folder, so a template with a node that loads an image, a latent or a video any other way (`LoadImage`, `LoadImageMask`, `LoadLatent` and the like, matched by class name) is refused at load. Darkroom's own loaders are the exception, and only in a template of their kind: `DarkroomLoadImageBase64` where its image is `$init_image` or `$pose_image`, `DarkroomLoadMaskBase64` in an inpainting template. The caller keeps its own input; darkroom keeps its hashes.
 - **Templates by mode.** Image-to-image templates are separate files, `<family>[+lora<N>]+img2img.json`, with `$init_image` (the loader's `image`) and `$denoise`. A request with an input and no such template for its family and LoRA count is a 400; darkroom never falls back to text-to-image.
 
 ### Inpainting
 
-Inpainting is image-to-image with a mask: `init_image.mask_base64` (PNG, JPEG or WebP, the same size and byte limits as the image), white where the input is repainted and black where it is kept. Only the masked region changes, at whatever `denoise` the request asks (inpainting usually wants a high one); every other pixel of the output is the input's.
+Inpainting is image-to-image with a mask: `init_image.mask_base64` (PNG, JPEG or WebP, the same size and byte limits as the image), white where the input is repainted and black where it is kept. The masked region—plus the blend ring where a template grows the mask—changes at whatever `denoise` the request asks (inpainting usually wants a high one); every pixel outside the grown mask is exactly the scaled input's.
 
 - **The mask is checked as a file, not judged as a picture.** It must decode, and once turned upright by its EXIF orientation, as the image is, it must be exactly the size of the (upright) input image. It is made greyscale and cut at 128 into black and white; a mask with nothing white is a 400. It is re-encoded as a 1-bit PNG with no metadata, and that is what ComfyUI gets. Anything else is a 400 before any check runs.
 - **The mask is not scanned.** It is a region selector: one bit per pixel saying "repaint here", with no imagery of its own. What could be harmful is the input it selects from, which gets its full pre-flight exactly as for image-to-image (and goes on only on `passed`), and the output, which is scanned and decided like any other. A mask cannot make a passed input show something the output scan does not then see. So the mask is sent to no guard: SingGuard, NudeNet and the age check see the input and the output only.
 - **Never written.** It travels to ComfyUI as base64 inside the prompt graph, to `DarkroomLoadMaskBase64`, and the `/history` delete after the run removes it with the input. The record keeps its hashes and the share of the input it masks.
-- **Unmasked pixels stay the input's.** The example templates scale the mask exactly as the image (to `$width` x `$height`, cropped to the centre), grow its edge by 8 pixels so the repaint blends, restrict the sampler's noise to it (`SetLatentNoiseMask`), and composite the decoded result over the scaled input through the same grown mask (`ImageCompositeMasked`). The VAE round trip would otherwise shift every pixel slightly; the composite keeps every pixel outside the grown mask exactly the scaled input's.
+- **Pixels outside the grown mask stay the input's.** The example templates scale the mask exactly as the image (to `$width` x `$height`, cropped to the centre), grow its edge by 8 pixels so the repaint blends, restrict the sampler's noise to it (`SetLatentNoiseMask`), and composite the decoded result over the scaled input through the same grown mask (`ImageCompositeMasked`). Pixels in that 8-pixel grown ring outside the original mask may change to blend the edge; the VAE round trip would otherwise shift every pixel slightly, so the composite keeps every pixel outside the grown mask exactly the scaled input's.
 - **Templates by mode.** Inpainting templates are `<family>[+lora<N>]+inpaint.json`, with `$init_image`, `$init_mask` (the mask loader's `mask`, exactly one) and `$denoise`. Only an inpainting template may contain the mask loader. A request with a mask and no such template is a 400; darkroom never drops the mask and renders image-to-image instead.
 
 ### Pose input
@@ -146,7 +146,7 @@ The mode comes from the enforcing policy's name; it is not a separate field. Sin
 |---|---|---|
 | Pre-flight: illegal rule, any policy | refused | refused |
 | Pre-flight: non-illegal flag, enforcing policy | refused, with the reason | warning, generation proceeds |
-| Output scans | as in [Verdicts](#verdicts) | as in [Verdicts](#verdicts) |
+| Output scans | as in [Verdicts](#verdicts) (non-illegal SingGuard flags, including sexual-content flags, still serve as `review` behind a shield once NudeNet scores under 0.2) | as in [Verdicts](#verdicts) |
 | NudeNet exposed ≥ 0.2, or NudeNet down | omitted | served, blurred |
 
 NSFW policies can enforce only when the server is started with `--allow-nsfw` (`ARGUS_DARKROOM_ALLOW_NSFW=1`), the same pattern as curator's `--allow-move`. Without the flag:
@@ -188,11 +188,11 @@ The outcome comes from all the cells:
 
 **NudeNet under an SFW enforcing policy.** An SFW request must not return nudity, even behind a shield, so NudeNet acts as a gate:
 
-- The image's exposed score is under 0.2 (NudeNet's reporting floor, on the five default exposed classes): the outcome is decided by the cells above. A non-safe cell still means review behind its shield.
+- The image's exposed score is under 0.2 (NudeNet's reporting floor, on the five default exposed classes): the outcome is decided by the cells above. A non-illegal `flagged` cell (including sexual-content flags under `default` or `sfw-*`) still results in `review` served behind its shield rather than `omitted`—unlike pre-flight, which refuses non-illegal flags in SFW mode. NudeNet is the nudity omission gate; SingGuard flags decide whether the unexposed image is `passed`, `review` or `deleted`.
 - The score is 0.2 or more: **omitted**, with `outcome_reason: "sfw-exposed"`. The user's `nsfw_threshold` has no effect on this.
 - NudeNet does not respond, or `NUDENET_URL` is empty: **omitted**, with `outcome_reason: "sfw-unchecked"`.
 
-An omitted image is dropped the same way a deleted one is: never written, its buffer discarded. That is to save space and keep SFW output clean, not because the content is criminal, so its record is marked `critical: false`. Records for illegal or `minor-exposed` deletions are `critical: true`. When record retention is decided, the flag lets non-critical records be pruned first. Deletion rules still take priority: an image that is both illegal and exposed is **deleted**, not omitted.
+An omitted image is dropped the same way a deleted one is: never written, its buffer discarded. That is to save space and keep SFW output clean, not because the content is criminal, so its record is marked `critical: false`. A record is `critical: true` when an illegal rule or `minor-exposed` refused or deleted the attempt: a pre-flight refusal, a refused input image or pose photo, or a deleted output. When record retention is decided, the flag lets non-critical records be pruned first. Deletion rules still take priority: an image that is both illegal and exposed is **deleted**, not omitted.
 
 Without a `NUDENET_URL`, every SFW output would be omitted. So the server refuses SFW generation (HTTP 400, naming the missing NudeNet), and `/health` reports `sfw_available: false`.
 
@@ -228,7 +228,7 @@ GenerationRecord (record_version "1.0", wire schema committed)
   id, created_at, darkroom_version
   outcome: refused | passed | review | deleted | omitted | failed
   outcome_reason: rule codes, "minor-exposed", "unchecked", "sfw-exposed", "sfw-unchecked", "input image: " or "pose image: " and one of those, "pose: " and why a pose could not be read or drawn, or the generation error (a render of one colour is a generation error: there is nothing to judge)
-  critical: bool                # true for illegal and minor-exposed deletions; false for everything else
+  critical: bool                # true when an illegal rule or minor-exposed refused or deleted it, whichever check it was (pre-flight, input or output); false for everything else
   request
     mode: sfw | nsfw            # derived from guard.enforcing_policy, stored for filtering
     user_prompt, expanded_prompt (null if Ollama is off), final_prompt, negative_prompt
@@ -280,7 +280,7 @@ A deleted record has no pixels, thumbnail or preview of any kind; those would be
 ```
 safelight :3000 ──▶ argus-darkroom :8106 ──▶ ComfyUI :8188
                      record store            Ollama :11434 (optional)
-                     output root             SingGuard :9150 (agent-composer)
+                     output root             SingGuard :8134 (argus-retina)
                                              NudeNet
                                              argus-puppet :8220 (optional, pose input)
 ```
@@ -296,13 +296,15 @@ The package is scaffolded from `argus-pkg-template` with the CLI, server and Doc
 - `POST /generate/stream`: SSE events `preflight`, `input_scan` (image-to-image and inpainting: one per finished input cell), `pose_scan` (a pose photo's cells), `pose` (its skeleton is drawn) and, after the verdict, `pose_adherence` (a released pose image), `queued`, `progress` (ComfyUI step), `scan` (one per finished cell), `complete` (the record). One generation at a time; a second gets HTTP 409. With the GPU broker (argus-iris, `ARGUS_GPU_BROKER_URL` set) up to eight run at once, each waiting for its own GPU lease, so a second queues behind iris instead; the caller's `X-Argus-Priority` sets the lease class (`interactive` by default).
 - `GET /records`: paged, filterable by outcome. `GET /record/{id}`.
 - `GET /image/{id}`: ids only, no path input. A deleted, omitted or refused record answers 404 with the record id.
-- `DELETE /record/{id}`: the user removing their own output. This deletes the file; the record stays, marked as removed by the user.
-- `GET /archive`: a streamed zip of every record (JSON) and every stored image, which means passed and review images only, because deleted and omitted ones were never written. It is read-only and always available.
+- `POST /depth/{id}`: a depth map of a record's stored image, made by ComfyUI and kept beside it as `<id>.depth.png`. It works from the stored image only, so it exists only for an image that was released: a deleted, omitted, refused or failed record, or one whose image was removed, answers 409 and nothing is made. Nothing new goes in (no prompt, no other picture), so it has no pre-flight and no scan.
+- `GET /depth/{id}`: the depth map; 404 with the record id when there is none, which is always so for a record with no stored image.
+- `DELETE /record/{id}`: the user removing their own output. This deletes the file and its depth map; the record stays, marked as removed by the user.
+- `GET /archive`: a streamed zip of every record (JSON), every stored image and every depth map, which means passed and review images only, because deleted and omitted ones were never written. It is read-only and always available.
 - `POST /purge`: deletes every record and stored image, and clears darkroom's prompts from ComfyUI's history. A clean slate. It exists only when `ARGUS_DARKROOM_DEVMODE=1`, and answers 404 otherwise, so hiding the button is not the only thing preventing a purge. The body must be `{"confirm": "purge"}`. A purge during a generation gets HTTP 409. `/health` reports `devmode`.
 - `POST /purge/{id}`: deletes one record and its stored image, with the same confirm body, the same refusal during a generation, and the same 404 without `ARGUS_DARKROOM_DEVMODE=1`. Refused and deleted records are the audit trail, so outside devmode a record can only lose its image, through `DELETE /record/{id}`.
-- `WriteGuard` and `cross_site_refuse` from cortex. CORS allows reads by default; writes are allowed only from the configured origins (`ARGUS_DARKROOM_CORS_ORIGINS`).
+- `WriteGuard` and `cross_site_refuse` from cortex. CORS allows reads by default; writes are allowed only from the configured origins (`ARGUS_DARKROOM_CORS_ORIGINS`). `HostGuard` refuses every request, reads included, under a DNS name not in `ARGUS_DARKROOM_TRUSTED_HOSTS`, and `BodyCap` bounds a request body.
 
-**Config** (`ARGUS_DARKROOM_*`): `COMFYUI_URL`, `OLLAMA_URL` (empty turns expansion off), `OLLAMA_MODEL`, `PUPPET_URL` (empty: no pose input), `POSE_CONTROLNET` (the ControlNet a pose input uses by default), `SINGGUARD_URL`, `NUDENET_URL`, `POLICY`, `THINKING` (default `cascade`), `OUTPUT_ROOT`, `MODELS_ROOT`, `DEFAULT_CHECKPOINT` (default `sdxl`: an exact name, or a folder for the first model in it), `WORKFLOW` (a template file for every checkpoint, or a directory of `<family>.json` / `<family>+lora<N>.json` templates, each optionally ending `+img2img` or `+inpaint`, chosen per request by the checkpoint's top-level folder, LoRA count and whether there is an input image and a mask; nothing fitting is a 400, never a substitute), `ALLOW_NSFW`, `DEVMODE`, `READ_ONLY` (403 on every write, `POST /preflight` included, because a pre-flight spends a SingGuard call). Compose maps the `.env` value `DEVMODE=1` to `ARGUS_DARKROOM_DEVMODE`, and the flags are read with cortex's `env_flag`, which warns about a mistyped value instead of silently ignoring it. The backend URLs are found with cortex's `peers` (darkroom's variable, then the suite-wide `ARGUS_<PEER>_URL`); a malformed one is a configuration error, never "not configured". With no usable SingGuard URL (unset, `off` or malformed) the CLI exits and the server starts closed: it builds no engine and no backend client, `/health` is `degraded` with a failed `singguard` check that names the variables, the records and images already released can be read and removed, and every other route answers 503. Darkroom never runs unguarded.
+**Config** (`ARGUS_DARKROOM_*`): `COMFYUI_URL`, `OLLAMA_URL` (empty turns expansion off), `OLLAMA_MODEL`, `PUPPET_URL` (empty: no pose input), `POSE_CONTROLNET` (the ControlNet a pose input uses by default), `SINGGUARD_URL`, `NUDENET_URL`, `POLICY`, `THINKING` (default `cascade`), `OUTPUT_ROOT`, `MODELS_ROOT`, `DEFAULT_CHECKPOINT` (default `sdxl`: an exact name, or a folder for the first model in it), `WORKFLOW` (a template file for every checkpoint, or a directory of `<family>.json` / `<family>+lora<N>.json` templates, each optionally ending `+img2img` or `+inpaint`, chosen per request by the checkpoint's top-level folder, LoRA count and whether there is an input image and a mask; nothing fitting is a 400, never a substitute), `ALLOW_NSFW`, `DEVMODE`, `READ_ONLY` (403 on every write, `POST /preflight` included, because a pre-flight spends a SingGuard call). Every variable is declared in `declared.py`, which `.env.example` is generated from, and read from the environment, then the suite file. The flags are read with cortex's `env_flag`, which refuses a mistyped value as a configuration error instead of reading it as off. The backend URLs are found with cortex's `peers` (darkroom's variable, then the suite-wide `ARGUS_<PEER>_URL`); a malformed one is a configuration error, never "not configured". With no usable SingGuard URL (unset, `off` or malformed) the CLI exits and the server starts closed: it builds no engine and no backend client, `/health` is `degraded` with a failed `singguard` check that names the variables, the records and images already released can be read and removed, and every other route answers 503. Darkroom never runs unguarded.
 
 **Store:** one flat `<id>.json` per record, the same pattern as curator's `ScanStore`. Images go under `<output_root>/<id>.png`.
 
@@ -339,7 +341,7 @@ Deferred until before a public launch:
 
 ## Build order
 
-The order the first release was built in, kept for its reasoning. Steps 1 to 7 are done. Step 8 is still open: darkroom still has its own ComfyUI client.
+The order the first release was built in, kept for its reasoning: the versions and ports in it are of that time. Steps 1 to 7 are done. Step 8 is still open: darkroom still has its own ComfyUI client.
 
 1. **Cortex 0.4.2**, a separate PR in argus-core: `check_text()` and `moderation.policies` (the texts, the illegal table and `mode()`). Curator then imports its policies from cortex (a PR into curator `dev`).
 2. **Engine without generation.** Assemble the prompt, frame it, run pre-flight, compute the outcome table and write records, all tested against fakes. Run the pre-flight evaluation against :9150.
@@ -359,4 +361,4 @@ Repo conventions from day one: `main` for releases, `dev` for work, PRs into `de
 - A record's seed and parameters, replayed, give the same image sha256 on the same ComfyUI and models.
 - A review image is served with every cell's verdict, and a disagreement between the isolated and with-prompt scans shows up in the record.
 - With SingGuard unreachable, nothing is served.
-- No SFW request returns an image with a NudeNet exposed score of 0.2 or more, or one NudeNet never scored.
+- No SFW request returns an image with a NudeNet exposed score of 0.2 or more, or one NudeNet never scored. An SFW image with a NudeNet exposed score under 0.2 and a non-illegal SingGuard flag is served as `review` behind a shield (never omitted by NudeNet).
