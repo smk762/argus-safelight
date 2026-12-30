@@ -1,6 +1,6 @@
 # argus-safelight — build doc
 
-Standalone demo UI for [argus-darkroom](../argus-darkroom/spec.md), the way lightbox is the demo for argus-lens and cull is the demo for argus-curator. A user writes a prompt, sees the pre-flight verdict, generates, and sees what each guard said about the output. Images that are destroyed show as their record, never as pixels. The suite-wide UI (argus-studio) gets a full redesign later, once each package's UI is finished. Until then it gets no darkroom tab. This doc is the design and its acceptance list; usage is in the [README](README.md).
+Standalone demo UI for [argus-darkroom](../argus-darkroom/spec.md), the way lightbox is the demo for argus-lens and cull is the demo for argus-curator. A user writes a prompt, sees the pre-flight verdict, generates, and sees what each guard said about the output. Images that are destroyed show as their record, never as pixels. The suite-wide UI (argus-studio) has its own `/darkroom` page, ported from this repo; safelight is the reference that page follows. This doc is the design and its acceptance list; usage is in the [README](README.md).
 
 The server is the product. Safelight is a client: it shows the verdicts darkroom recorded and decides nothing itself.
 
