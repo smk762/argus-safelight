@@ -20,13 +20,27 @@ VERSION_RE = re.compile(r"^[0-9]+\.[0-9]+\.[0-9]+(?:[.+\-][0-9A-Za-z]+)*$")
 
 
 def job(text: str, name: str) -> str:
-    found = re.search(rf"\n  {re.escape(name)}:\n(.*?)(?=\n  \S|\Z)", text, re.DOTALL)
+    found = re.search(rf"\n  {re.escape(name)}:\n(.*?)(?=\n(?! )\S|\n  \S|\Z)", text, re.DOTALL)
     if found is None:
         raise AssertionError(f"no job {name}")
     return found.group(1)
 
 
 class CiWorkflows(unittest.TestCase):
+    def test_job_stops_before_later_top_level_yaml_sections(self) -> None:
+        sample = (
+            "jobs:\n"
+            "  last:\n"
+            "    runs-on: ubuntu-latest\n"
+            "    steps:\n"
+            "      - run: echo ok\n"
+            "concurrency:\n"
+            "  group: main\n"
+        )
+        body = job(sample, "last")
+        self.assertIn("echo ok", body)
+        self.assertNotIn("concurrency:", body)
+        self.assertNotIn("group: main", body)
     def test_bombadil_continue_on_error_stays_a_workflow_input(self) -> None:
         body = job(CI.read_text(), "bombadil")
         self.assertNotRegex(body, r"(?m)^    continue-on-error:")
