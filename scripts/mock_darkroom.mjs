@@ -39,7 +39,7 @@
  * other mask gets a pretend `masked_fraction` of 0.5.
  *
  * Environment: MOCK_PORT (8106), MOCK_HOST (127.0.0.1; compose and `make mock` set 0.0.0.0 inside the container,
- * whose port they publish on SAFELIGHT_BIND), MOCK_NSFW_ALLOWED (1), MOCK_DEVMODE (0: purge is a devmode route),
+ * whose port they publish on 127.0.0.1), MOCK_NSFW_ALLOWED (1), MOCK_DEVMODE (0: purge is a devmode route),
  * MOCK_OLLAMA (1), MOCK_SINGGUARD (1), MOCK_NUDENET (1), MOCK_AGE (1), MOCK_STEP_MS (60), MOCK_SCAN_MS (350).
  *
  * Like darkroom, the mock lets any page read (CORS `*`) but refuses a write (POST, DELETE) from a page on another

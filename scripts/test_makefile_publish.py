@@ -31,6 +31,12 @@ class MakefilePublish(unittest.TestCase):
         host = assignment(text, "DEV_HOSTNAME")
         self.assertIn("$(SAFELIGHT_BIND)", host)
 
+    def test_docker_mock_publishes_on_loopback_only(self) -> None:
+        node = assignment(MAKEFILE.read_text(), "NODE")
+        self.assertIn("-p 127.0.0.1:$(MOCK_PORT):$(MOCK_PORT)", node)
+        self.assertIn("MOCK_HOST=$${MOCK_HOST:-127.0.0.1}", node)
+        self.assertNotIn("$(SAFELIGHT_BIND)", node)
+
     def test_pages_build_forwards_site_url_into_docker(self) -> None:
         web_env = assignment(MAKEFILE.read_text(), "WEB_ENV")
         for name in ("NEXT_PUBLIC_SITE_URL", "NEXT_PUBLIC_SAFELIGHT_TAPE_URL", "SAFELIGHT_TAPE_DIR"):
