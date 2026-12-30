@@ -10,6 +10,10 @@ Safelight follows argus-darkroom's `dev` branch at a recorded commit (`web/schem
 
 - The docs gate takes its rules from [argus-cortex's npm package](https://www.npmjs.com/package/@dragonhound/argus-cortex) instead of a copy here (smk762/argus-ci#245). Reserved example addresses such as `you@example.org` now pass. CI warns when the `OPSEC_DENYLIST` secret is missing.
 
+### Fixed
+
+- A generation reads its event stream with [argus-cortex's npm package](https://www.npmjs.com/package/@dragonhound/argus-cortex) instead of a copy here (smk762/argus-ci#245). A final event with no blank line after it is no longer lost, an error that isn't JSON is shown instead of skipped, and the connection closes if the page stops reading early.
+
 ## [0.5.0] - 2026-12-28
 
 Checked against argus-darkroom `dev` @ `4bbca8f` (`0.1.4.dev179+g4bbca8f`).
