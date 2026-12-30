@@ -6,6 +6,10 @@ Safelight follows argus-darkroom's `dev` branch at a recorded commit (`web/schem
 
 ## [Unreleased]
 
+### Fixed
+
+- The daily darkroom sync passes `OPSEC_DENYLIST` to its checks. Without it they failed on every sync pull request, whatever darkroom had changed.
+
 ## [0.5.1] - 2026-12-30
 
 Checked against argus-darkroom `dev` @ `1a601c7` (`0.1.4.dev251+g1a601c7`).
