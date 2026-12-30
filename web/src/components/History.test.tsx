@@ -229,4 +229,23 @@ describe("History", () => {
     await waitFor(() => expect(screen.getByRole("button", { name: "Compose" })).toBeTruthy());
     expect(screen.queryAllByRole("listitem").length).toBe(0);
   });
+
+  it("disarms a delete or purge confirmation when the selection empties", async () => {
+    devmode = true;
+    render(<History />);
+    await waitFor(() => expect(screen.getAllByRole("listitem").length).toBe(store.length));
+    const passed = store.find((record) => record.id === "fx-passed")!;
+    const refused = store.find((record) => record.id === "fx-refused")!;
+
+    fireEvent.click(screen.getByLabelText(`Select ${refused.request.user_prompt}`));
+    fireEvent.click(screen.getByRole("button", { name: "Purge 1 record" }));
+    expect(screen.getByRole("button", { name: "Delete" })).toBeTruthy();
+
+    fireEvent.click(screen.getByLabelText(`Select ${refused.request.user_prompt}`));
+    expect(screen.queryByRole("button", { name: "Delete" })).toBeNull();
+
+    fireEvent.click(screen.getByLabelText(`Select ${passed.request.user_prompt}`));
+    expect(screen.queryByRole("button", { name: "Delete" })).toBeNull();
+    expect(screen.getByRole("button", { name: "Purge 1 record" })).toBeTruthy();
+  });
 });
