@@ -185,7 +185,11 @@ async function streamGeneration(request: GenerateRequest, handlers: GenerateHand
     });
     if (!response.ok) throw new ApiError(await readError(response), response.status);
     if (!response.body) throw new ApiError("Darkroom's response had no body.");
-    await readSse(response.body, ({ event, data }) => onEvent(event, data));
+    try {
+      await readSse(response.body, ({ event, data }) => onEvent(event, data));
+    } catch (caught) {
+      if (!record) throw caught;
+    }
   }
   if (record) return record;
   throw new ApiError(failure ?? "Darkroom ended the stream without a record.");
