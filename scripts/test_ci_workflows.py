@@ -15,6 +15,7 @@ ROOT = Path(__file__).resolve().parent.parent
 CI = ROOT / ".github/workflows/ci.yml"
 DRIFT = ROOT / ".github/workflows/darkroom-drift.yml"
 PAGES = ROOT / ".github/workflows/pages.yml"
+RELEASE = ROOT / ".github/workflows/release.yml"
 BRANCH_RULES = ROOT / ".github/workflows/branch-rules.yml"
 PINS = ROOT / "web/schema/pins.json"
 COMMIT_RE = re.compile(r"^[0-9a-f]{40}$")
@@ -90,6 +91,11 @@ class CiWorkflows(unittest.TestCase):
         self.assertNotIn("secrets.OPSEC_DENYLIST == ''", body)
         self.assertNotIn("export OPSEC_NO_DENYLIST=1", body)
         self.assertIn("github.event.pull_request.head.repo.fork", body)
+
+    def test_release_passes_the_denylist_to_the_opsec_gate(self) -> None:
+        # Without it the gate refuses to run in GitHub Actions, and the tag gets no release.
+        step = job(RELEASE.read_text(), "verify").split("npm run darkroom:check", 1)[1].split("\n      - ", 1)[0]
+        self.assertIn("OPSEC_DENYLIST: ${{ secrets.OPSEC_DENYLIST }}", step)
 
     def test_pages_tag_deploy_requires_passing_ci(self) -> None:
         text = PAGES.read_text()

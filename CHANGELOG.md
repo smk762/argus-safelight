@@ -6,14 +6,31 @@ Safelight follows argus-darkroom's `dev` branch at a recorded commit (`web/schem
 
 ## [Unreleased]
 
+## [0.5.1] - 2026-12-30
+
+Checked against argus-darkroom `dev` @ `1a601c7` (`0.1.4.dev251+g1a601c7`).
+
 ### Changed
 
-- The docs gate takes its rules from [argus-cortex's npm package](https://www.npmjs.com/package/@dragonhound/argus-cortex) instead of a copy here (smk762/argus-ci#245). Reserved example addresses such as `you@example.org` now pass. CI warns when the `OPSEC_DENYLIST` secret is missing.
+- **`make mock` publishes on `127.0.0.1` only**, as compose does, and no longer follows `SAFELIGHT_BIND`: devmode's purge routes have no auth (#162). With host Node, `MOCK_HOST` still changes where it listens.
+- The docs gate takes its rules from [argus-cortex's npm package](https://www.npmjs.com/package/@dragonhound/argus-cortex) instead of a copy here (smk762/argus-ci#245). Reserved example addresses such as `you@example.org` now pass. CI fails when the `OPSEC_DENYLIST` secret is missing, except on a pull request from a fork or Dependabot, which never gets it.
 - CI fails on dead files, exports and dependencies (`npm run knip`), on a committed `.env`, and on a breach of the branch rules: `main` holding a change `dev` lacks, or a pull request into `main` from any other branch (#151).
+- A release tag deploys the hosted demo only if CI passed on the tagged commit (#164).
+- The daily darkroom sync opens an issue when any step fails, not only the pull. Its pull request links to the run instead of copying the log (#164).
+- Synced to argus-darkroom `dev` @ 1a601c7 (0.1.4.dev251+g1a601c7): docs, wire types and fixture.
 
 ### Fixed
 
+- A delete or purge confirmation in the history is cancelled when the ticked rows change, so it can't apply to rows ticked afterwards (#161).
+- A generation that finishes while you are on another page no longer takes you to its record (#160).
+- A finished record is kept when the connection fails after it arrived (#160).
+- When reloading the policies and models fails, the error stays and the next health check tries again (#160).
 - A generation reads its event stream with [argus-cortex's npm package](https://www.npmjs.com/package/@dragonhound/argus-cortex) instead of a copy here (smk762/argus-ci#245). A final event with no blank line after it is no longer lost, an error that isn't JSON is shown instead of skipped, and the connection closes if the page stops reading early.
+- The release workflow passes `OPSEC_DENYLIST` to the docs gate, which refuses to run without it.
+
+### Security
+
+- `minimatch` 11.0.31, a development dependency, fixes GHSA-p9q2-3w37-w9wr (#166).
 
 ## [0.5.0] - 2026-12-28
 
@@ -26,7 +43,7 @@ Checked against argus-darkroom `dev` @ `4bbca8f` (`0.1.4.dev179+g4bbca8f`).
 ### Changed
 
 - **Compose publishes the UI on `SAFELIGHT_BIND`, `127.0.0.1` by default**, instead of every interface. The mock's compose port stays on `127.0.0.1` even when that bind is a LAN address, so `DEVMODE` purge routes are not published off loopback. **Upgrading:** to open the page from another machine, set `SAFELIGHT_BIND` in `.env` to this host's LAN address (not `0.0.0.0`) and recreate with `docker compose up -d`. A browser on that other machine reaches the UI there and still calls the mock on this host's loopback, which it cannot; point `NEXT_PUBLIC_DARKROOM_URL` at a darkroom that machine can reach, or keep the browser on this host.
-- **The mock starts with devmode off, listens on loopback and refuses cross-site writes.** `DEVMODE` is off unless `.env` sets `DEVMODE=1` (`.env.example` leaves it commented out), so Purge all and the purge routes are gone by default. Run bare, the mock listens on `127.0.0.1` (`MOCK_HOST` changes it; both `make mock` and compose publish it on `127.0.0.1` only). Any page may still read it, but a write (POST, DELETE) from a page on another host is a 403, as darkroom refuses writes from origins it does not list. A generation's `sampling.width` or `sampling.height` that is not an integer of at least 1 is a 422, as in darkroom, and an edge over 4096 is a 400. **Upgrading:** to keep Purge all against the mock, set `DEVMODE=1` in `.env`.
+- **The mock starts with devmode off, listens on loopback and refuses cross-site writes.** `DEVMODE` is off unless `.env` sets `DEVMODE=1` (`.env.example` leaves it commented out), so Purge all and the purge routes are gone by default. Run bare, the mock listens on `127.0.0.1` (`MOCK_HOST` changes it; `make mock` publishes it on `SAFELIGHT_BIND`; compose publishes it on `127.0.0.1` only). Any page may still read it, but a write (POST, DELETE) from a page on another host is a 403, as darkroom refuses writes from origins it does not list. A generation's `sampling.width` or `sampling.height` that is not an integer of at least 1 is a 422, as in darkroom, and an edge over 4096 is a 400. **Upgrading:** to keep Purge all against the mock, set `DEVMODE=1` in `.env`.
 - When `NEXT_PUBLIC_DARKROOM_URL` is unset, the web image's darkroom URL defaults to `http://localhost:${MOCK_PORT:-8106}` instead of a hardcoded port 8106. A URL set in `.env` still has to name the same port as `MOCK_PORT`.
 - `test_compose_bind.py` reads a `ports:` list across blank lines and without a final newline, instead of silently dropping the items after them.
 - The demo's shared bar links to vramstoker, which was Iris (dh-shared 1.2.14).
@@ -37,7 +54,7 @@ Checked against argus-darkroom `dev` @ `4bbca8f` (`0.1.4.dev179+g4bbca8f`).
 - `record_tape.py` opens darkroom through an opener with http(s) handlers alone, so no other scheme can be opened even past the URL check.
 - Synced to argus-darkroom `dev` @ 4bbca8f (0.1.4.dev179+g4bbca8f), by way of 0b7b403 and 92184f7: docs, wire types and fixture. The types cover darkroom's `GET /health` (now argus-cortex's `ServiceHealth`), the pose fields of `GET /models`, the pose workflow modes and the pose stream events, all optional, so an older darkroom still reads. The compose form takes no pose.
 - The Docker image runs as the `node` user, not root.
-- `make dev` publishes on `SAFELIGHT_BIND` (`127.0.0.1` by default); `make mock` publishes on `127.0.0.1` only.
+- `make dev` and `make mock` publish on `SAFELIGHT_BIND` (`127.0.0.1` by default) too.
 - The mock answers CORS with a literal `*` instead of echoing the request's `Origin`.
 - The daily darkroom sync closes the sync PR a newer one supersedes, unless someone has pushed to it.
 
