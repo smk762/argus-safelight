@@ -32,11 +32,6 @@ export function loadTape(): Promise<Tape> {
   return loading;
 }
 
-/** The tape, once loaded; null before. */
-export function loadedTape(): Tape | null {
-  return loaded;
-}
-
 export const getHealth = async (): Promise<Health> => (await loadTape()).health;
 export const getPolicies = async (): Promise<Policies> => (await loadTape()).policies;
 export const getModels = async (): Promise<Models> => (await loadTape()).models;

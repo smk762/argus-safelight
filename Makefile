@@ -52,10 +52,10 @@ build:  ## next build
 test:  ## vitest
 	cd web && $(NPM) test
 
-lint:  ## eslint + tsc + the darkroom sync record (docs, wire types, fixture version)
-	cd web && $(NPM) run lint && $(NPM) run typecheck && $(NPM) run darkroom:check
+lint:  ## eslint + knip (dead code) + tsc + the darkroom sync record (docs, wire types, fixture version)
+	cd web && $(NPM) run lint && $(NPM) run knip && $(NPM) run typecheck && $(NPM) run darkroom:check
 
-test-scripts:  ## pytest over scripts/: the tape writer and the fixture's images (needs uv)
+test-scripts:  ## pytest over scripts/: the tape writer, the fixture's images, no committed .env (needs uv)
 	$(UV) run --no-project --with pytest --with pillow pytest scripts -q
 
 check: lint test test-scripts build  ## Everything CI runs

@@ -36,3 +36,5 @@ Test names are quoted so they survive line moves.
 | A write from the static demo | `static.test.ts` "makes no write" |
 | Compose publishing a port on every interface, or the mock (its purge routes have no auth) on anything but loopback | `test_compose_bind.py` (CI `scripts`): the UI binds `${SAFELIGHT_BIND:-127.0.0.1}`; the mock binds `127.0.0.1` |
 | Edit `web/vendor/dh` | CI `dh-shared`, `make shared-check`; `shared.test.ts` "serves the vendored script unchanged" |
+| Commit `.env` | `test_no_env_file.py` (CI `scripts`): git tracks no `.env` or `.env.*` in any folder except `.env.example`, so a force-add fails too; `.gitignore` |
+| `main` holding a change `dev` lacks, a PR into `main` from anything but `dev`, or a branch carrying a commit only `main` has | argus-ci's `branch-rules.yml` (CI `Branch rules`) |
