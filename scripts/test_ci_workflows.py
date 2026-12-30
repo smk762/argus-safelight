@@ -72,6 +72,12 @@ class CiWorkflows(unittest.TestCase):
         text = DRIFT.read_text()
         self.assertNotIn("OPSEC_NO_DENYLIST", text)
 
+    def test_drift_checks_pass_the_denylist_to_the_opsec_gate(self) -> None:
+        # Without it darkroom:check refuses to run, and every sync PR says its checks failed.
+        step = DRIFT.read_text().split("- name: Checks\n", 1)[1].split("- name:", 1)[0]
+        self.assertIn("npm run darkroom:check", step)
+        self.assertIn("OPSEC_DENYLIST: ${{ secrets.OPSEC_DENYLIST }}", step)
+
     def test_drift_pr_body_does_not_embed_checks_log(self) -> None:
         text = DRIFT.read_text()
         self.assertNotIn("checks.log", text)
