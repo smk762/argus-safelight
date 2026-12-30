@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { forgetHistory, getRecords, historyList, preflight, removeImage } from "./api";
-import type { GenerateRequest } from "./types";
+import { forgetHistory, generate, getRecords, historyList, preflight, removeImage, type GenerateHandlers } from "./api";
+import type { GenerateRequest, GenerationRecord } from "./types";
 
 afterEach(() => {
   forgetHistory();
@@ -74,5 +74,42 @@ describe("historyList", () => {
     const fetch = darkroom(1);
     expect(await historyList()).toHaveLength(1);
     expect(reads(fetch)).toHaveLength(1);
+  });
+});
+
+describe("generate", () => {
+  const handlers: GenerateHandlers = {
+    onPreflight: () => {},
+    onQueued: () => {},
+    onProgress: () => {},
+    onInputScan: () => {},
+    onScan: () => {},
+  };
+
+  it("returns the record when the stream errors after the complete event", async () => {
+    const finished = { id: "rec-done", outcome: "passed" } as GenerationRecord;
+    const encoder = new TextEncoder();
+    let step = 0;
+    const body = new ReadableStream<Uint8Array>({
+      pull(controller) {
+        if (step++ === 0) {
+          controller.enqueue(encoder.encode(`event: complete\ndata: ${JSON.stringify({ record: finished })}\n\n`));
+        } else {
+          controller.error(new TypeError("network reset"));
+        }
+      },
+    });
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(body, { status: 200, headers: { "Content-Type": "text/event-stream" } })));
+    await expect(generate({} as GenerateRequest, handlers)).resolves.toEqual(finished);
+  });
+
+  it("still rejects when the stream errors before a complete event", async () => {
+    const body = new ReadableStream<Uint8Array>({
+      pull(controller) {
+        controller.error(new TypeError("network reset"));
+      },
+    });
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(body, { status: 200, headers: { "Content-Type": "text/event-stream" } })));
+    await expect(generate({} as GenerateRequest, handlers)).rejects.toThrow("network reset");
   });
 });
