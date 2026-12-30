@@ -4,21 +4,30 @@ import { useEffect } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type { GenerateHandlers } from "@/lib/api";
-import type { Preflight } from "@/lib/types";
+import type { GenerationRecord, Preflight } from "@/lib/types";
 
 import { ComposeProvider, useCompose, type Compose } from "./ComposeProvider";
 
-const calls = vi.hoisted(() => ({ preflight: [] as ((value: unknown) => void)[], generate: [] as unknown[] }));
+const calls = vi.hoisted(() => ({
+  preflight: [] as ((value: unknown) => void)[],
+  generate: [] as { handlers: GenerateHandlers; resolve: (record: GenerationRecord) => void }[],
+  push: vi.fn(),
+  replace: vi.fn(),
+  pathname: "/",
+}));
 
-vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn(), replace: vi.fn() }) }));
+vi.mock("next/navigation", () => ({
+  useRouter: () => ({ push: calls.push, replace: calls.replace }),
+  usePathname: () => calls.pathname,
+}));
 vi.mock("./DarkroomProvider", () => ({ useDarkroom: () => ({ health: null, policies: null, models: null, error: null }) }));
 vi.mock("@/lib/api", async (original) => ({
   ...(await original<typeof import("@/lib/api")>()),
   preflight: () => new Promise((resolve) => calls.preflight.push(resolve)),
-  generate: (_request: unknown, handlers: GenerateHandlers) => {
-    calls.generate.push(handlers);
-    return new Promise(() => {});
-  },
+  generate: (_request: unknown, handlers: GenerateHandlers) =>
+    new Promise<GenerationRecord>((resolve) => {
+      calls.generate.push({ handlers, resolve });
+    }),
 }));
 
 const verdict = (name: string) => ({ name, enforcing_policy: "default", advisory_policies: [], outcome: "ok" }) as unknown as Preflight;
@@ -37,6 +46,9 @@ afterEach(() => {
   cleanup();
   calls.preflight.length = 0;
   calls.generate.length = 0;
+  calls.push.mockReset();
+  calls.replace.mockReset();
+  calls.pathname = "/";
 });
 
 describe("pre-flight in the compose provider", () => {
@@ -77,7 +89,7 @@ describe("pre-flight in the compose provider", () => {
       pending = compose().check();
     });
     act(() => compose().start());
-    act(() => (calls.generate[0] as GenerateHandlers).onPreflight?.(verdict("generation")));
+    act(() => calls.generate[0].handlers.onPreflight?.(verdict("generation")));
     await act(async () => {
       calls.preflight[0](verdict("manual"));
       await pending;
@@ -101,7 +113,38 @@ describe("pre-flight in the compose provider", () => {
       calls.preflight[0](verdict("manual"));
       await pending;
     });
-    act(() => (calls.generate[0] as GenerateHandlers).onPreflight?.(verdict("generation")));
+    act(() => calls.generate[0].handlers.onPreflight?.(verdict("generation")));
     expect(compose().preflight.result).toEqual(verdict("manual"));
+  });
+
+  it("redirects to the new record only when the user is still on the live view", async () => {
+    const { rerender } = render(
+      <ComposeProvider>
+        <Probe />
+      </ComposeProvider>,
+    );
+    act(() => compose().start());
+    calls.pathname = "/history";
+    rerender(
+      <ComposeProvider>
+        <Probe />
+      </ComposeProvider>,
+    );
+    await act(async () => {
+      calls.generate[0].resolve({ id: "rec-away" } as GenerationRecord);
+    });
+    expect(calls.replace).not.toHaveBeenCalled();
+
+    calls.pathname = "/";
+    rerender(
+      <ComposeProvider>
+        <Probe />
+      </ComposeProvider>,
+    );
+    act(() => compose().start());
+    await act(async () => {
+      calls.generate[1].resolve({ id: "rec-here" } as GenerationRecord);
+    });
+    expect(calls.replace).toHaveBeenCalledWith("/record/rec-here");
   });
 });
