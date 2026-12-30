@@ -14,13 +14,7 @@ There is no host Node here; the Makefile runs npm in `node:22-bookworm-slim` via
 
 ## Must never happen
 
-Moved to [INVARIANTS.md](INVARIANTS.md), one row per rule with the check that enforces it. Rows no check fully covers stay below.
-
-## Must never happen (gaps)
-
-| Never | Enforced by |
-|---|---|
-| Commit `.env` | **Partial**: `.gitignore`; nothing refuses a force-add |
+Moved to [INVARIANTS.md](INVARIANTS.md), one row per rule with the check that enforces it. A rule no check fully covers goes in a table here; there is none today.
 
 ## Argus suite
 <!-- argus-suite: keep this block; argus-ci checks for it -->
@@ -30,7 +24,7 @@ argus-cortex's SUITE.md** (a PR to argus-cortex in the same release).
 
 @../argus-core/SUITE.md
 
-Not checked out? Read https://github.com/smk762/argus-cortex/blob/main/SUITE.md
+Not checked out? Read https://github.com/smk762/argus-cortex/blob/dev/SUITE.md
 
 ## Layout
 

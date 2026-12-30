@@ -6,6 +6,32 @@ Safelight follows argus-darkroom's `dev` branch at a recorded commit (`web/schem
 
 ## [Unreleased]
 
+## [0.5.1] - 2026-12-30
+
+Checked against argus-darkroom `dev` @ `1a601c7` (`0.1.4.dev251+g1a601c7`).
+
+### Changed
+
+- **`make mock` publishes on `127.0.0.1` only**, as compose does, and no longer follows `SAFELIGHT_BIND`: devmode's purge routes have no auth (#162). With host Node, `MOCK_HOST` still changes where it listens.
+- The docs gate takes its rules from [argus-cortex's npm package](https://www.npmjs.com/package/@dragonhound/argus-cortex) instead of a copy here (smk762/argus-ci#245). Reserved example addresses such as `you@example.org` now pass. CI fails when the `OPSEC_DENYLIST` secret is missing, except on a pull request from a fork or Dependabot, which never gets it.
+- CI fails on dead files, exports and dependencies (`npm run knip`), on a committed `.env`, and on a breach of the branch rules: `main` holding a change `dev` lacks, or a pull request into `main` from any other branch (#151).
+- A release tag deploys the hosted demo only if CI passed on the tagged commit (#164).
+- The daily darkroom sync opens an issue when any step fails, not only the pull. Its pull request links to the run instead of copying the log (#164).
+- Synced to argus-darkroom `dev` @ 1a601c7 (0.1.4.dev251+g1a601c7): docs, wire types and fixture.
+
+### Fixed
+
+- A delete or purge confirmation in the history is cancelled when the ticked rows change, so it can't apply to rows ticked afterwards (#161).
+- A generation that finishes while you are on another page no longer takes you to its record (#160).
+- A finished record is kept when the connection fails after it arrived (#160).
+- When reloading the policies and models fails, the error stays and the next health check tries again (#160).
+- A generation reads its event stream with [argus-cortex's npm package](https://www.npmjs.com/package/@dragonhound/argus-cortex) instead of a copy here (smk762/argus-ci#245). A final event with no blank line after it is no longer lost, an error that isn't JSON is shown instead of skipped, and the connection closes if the page stops reading early.
+- The release workflow passes `OPSEC_DENYLIST` to the docs gate, which refuses to run without it.
+
+### Security
+
+- `minimatch` 11.0.31, a development dependency, fixes GHSA-p9q2-3w37-w9wr (#166).
+
 ## [0.5.0] - 2026-12-28
 
 Checked against argus-darkroom `dev` @ `4bbca8f` (`0.1.4.dev179+g4bbca8f`).

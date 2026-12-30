@@ -34,7 +34,6 @@ export const OUTCOMES: readonly Outcome[] = ["passed", "review", "deleted", "omi
 
 export type Mode = "sfw" | "nsfw";
 export type ScanContext = "isolated" | "with_prompt";
-export const SCAN_CONTEXTS: readonly ScanContext[] = ["isolated", "with_prompt"];
 
 export type ThinkingMode = "fast" | "fast-slow" | "slow" | "cascade";
 export const THINKING_MODES: readonly ThinkingMode[] = ["fast", "fast-slow", "slow", "cascade"];
@@ -50,34 +49,20 @@ export type CellState = Cell["state"];
 import type {
   AgeRecord,
   Cell,
-  FaceAge,
   GenerationRecord,
   GuardRecord,
   GuardResult,
-  ImageRecord,
   InitImageRef,
-  InputScanRecord,
-  LoRARef,
-  MaskRef,
-  ModelRef,
   NudeNetRecord,
-  PoseAdherenceRecord,
-  RequestRecord,
   SamplingParams,
   ScanCells,
 } from "./generated/darkroom";
 
-export type { Cell, GenerationRecord, GuardResult, InitImageRef, LoRARef, MaskRef, ModelRef, SamplingParams };
+export type { Cell, GenerationRecord, GuardResult, InitImageRef, SamplingParams };
 export type ScanPair = ScanCells;
-export type RecordRequest = RequestRecord;
 export type NudeNetBlock = NudeNetRecord;
-/** A tool's estimate from a face. Shown only as "MiVOLO estimate", never as an age. */
-export type AgeFace = FaceAge;
 export type AgeBlock = AgeRecord;
 export type GuardBlock = GuardRecord;
-/** An input image gets an output's checks and goes on only when `outcome` is "passed"; anything else refuses the attempt ("input image: …"). */
-export type InputScanBlock = InputScanRecord;
-export type ImageBlock = ImageRecord;
 
 /** Sampling as a request sends it: `guidance` only for a workflow with a `$guidance` slot, since darkroom 400s a value with no slot. */
 export type RequestSampling = Omit<SamplingParams, "guidance"> & { guidance?: number | null };
@@ -285,21 +270,6 @@ export interface ScanEvent {
   context: ScanContext;
   cell: Cell;
 }
-
-/** The stream's `input_scan` event: one cell of the image-to-image input's scan, sent before `queued`. Same shape as `scan`. */
-export type InputScanEvent = ScanEvent;
-
-/** The stream's `pose_scan` event: one cell of a pose photo's scan, before `pose`. None for a pose given as keypoints. Same shape as `scan`. */
-export type PoseScanEvent = ScanEvent;
-
-/** The stream's `pose` event: the skeleton is drawn, before `queued`. `control` is the ControlNet image darkroom drew. */
-export interface PoseEvent {
-  people: number;
-  control: { sha256: string; width: number; height: number };
-}
-
-/** The stream's `pose_adherence` event, just before `complete`, for a released pose image only. A measurement, never a verdict: the same block as `record.pose_adherence`. */
-export type PoseAdherenceEvent = PoseAdherenceRecord;
 
 /** `POST /purge/{id}`, devmode only. */
 export interface RecordPurgeResult {

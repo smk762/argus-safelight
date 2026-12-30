@@ -59,6 +59,7 @@ export function DarkroomProvider({ children }: { children: ReactNode }) {
         if (staticDemo()) setTape(await loadTape());
       } catch (caught) {
         if (cancelled) return;
+        catalogue.current = { ...catalogue.current, loaded: false };
         setError(caught instanceof ApiError || caught instanceof Error ? caught.message : String(caught));
       } finally {
         catalogueLoads.current -= 1;

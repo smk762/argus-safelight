@@ -24,16 +24,27 @@ jobs:
           cache-dependency-path: web/package-lock.json
       - run: npm ci
       - run: npm run lint
+      # Dead files, exports and dependencies (web/knip.json).
+      - run: npm run knip
       - run: npm run typecheck
       - name: Docs, wire types and fixture match the darkroom sync record
         run: npm run darkroom:check
+        env:
+          OPSEC_DENYLIST: ${{ secrets.OPSEC_DENYLIST }}
+          # Fail closed on push and same-repo PRs; only fork and Dependabot PRs lack repository secrets.
+          OPSEC_NO_DENYLIST: ${{ github.event_name == 'pull_request' && (github.event.pull_request.head.repo.fork || github.actor == 'dependabot[bot]') && '1' || '' }}
       - run: npm test
       - run: npm run build
       # The hosted demo: a pure static export of the committed tape (web/public/data-tape), a hash CSP on every
       # page, and check-static.mjs (images for served records only, blocked requests withheld, opsec over the tape).
-      - run: npm run build:pages
+      - run: |
+          if [ -z "$OPSEC_DENYLIST" ] && [ "$OPSEC_NO_DENYLIST" = "1" ]; then
+            echo "::warning::OPSEC_DENYLIST is unavailable on fork/Dependabot PRs: checked against the built-in patterns only."
+          fi
+          npm run build:pages
         env:
           OPSEC_DENYLIST: ${{ secrets.OPSEC_DENYLIST }}
+          OPSEC_NO_DENYLIST: ${{ github.event_name == 'pull_request' && (github.event.pull_request.head.repo.fork || github.actor == 'dependabot[bot]') && '1' || '' }}
       - run: python3 -m py_compile ../scripts/record_tape.py
 
   # The Python scripts' tests: the tape writer (no unfiltered /models key, no leak echoed, a failed recording keeps the
@@ -84,11 +95,12 @@ jobs:
   # GitHub rejects it and the workflow file never starts.
   # The long run is bombadil-nightly.yml: 45 minutes, every night.
   bombadil:
-    uses: smk762/argus-ci/.github/workflows/bombadil.yml@7e75c0a334a5f1d3daafe35771ddaf3b6887d960 # v1.3.0
+    uses: smk762/argus-ci/.github/workflows/bombadil.yml@0c81df89e7b32c9f5f852e0219a509ff81d7998f # v1.6.0
     with:
       working-directory: web
       node-version: "22"
-      build-command: npm run build:pages
+      # A reusable workflow gets no OPSEC_DENYLIST: the web job checks the export against it, where the repo has it.
+      build-command: OPSEC_NO_DENYLIST=1 npm run build:pages
       serve-dir: out
       specification: bombadil/spec.ts
       time-limit: 1m
@@ -99,4 +111,4 @@ jobs:
   suite-rules:
     # argus-ci suite rules: lint rules that each eliminate a finding class. New violations fail;
     # existing ones are in .suite-rules-baseline.json, which may only shrink.
-    uses: smk762/argus-ci/.github/workflows/suite-rules.yml@7e75c0a334a5f1d3daafe35771ddaf3b6887d960 # v1.3.0
+    uses: smk762/argus-ci/.github/workflows/suite-rules.yml@0c81df89e7b32c9f5f852e0219a509ff81d7998f # v1.6.0

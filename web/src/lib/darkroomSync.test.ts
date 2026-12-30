@@ -34,8 +34,8 @@ describe("the opsec gate on imported images", () => {
   it("gates an SVG's text like a doc's", () => {
     const svg = Buffer.from('<svg xmlns="http://www.w3.org/2000/svg"><text>/home/someone/shot.png on 192.168.1.20</text></svg>');
     expect(imageProblems("docs/diagram.svg", svg)).toEqual([
-      "docs/diagram.svg:1: opsec: private IPv4 address: 192.168.1.20",
-      "docs/diagram.svg:1: opsec: home directory path: /home/someone",
+      "docs/diagram.svg:1: opsec: private-ip: 192.168.1.20",
+      "docs/diagram.svg:1: opsec: home-path: /home/someone",
     ]);
     expect(imageProblems("docs/diagram.svg", Buffer.from("<svg/>"))).toEqual([]);
   });

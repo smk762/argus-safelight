@@ -1,6 +1,6 @@
 "use client";
 
-import { useRouter } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { createContext, useCallback, useContext, useEffect, useMemo, useReducer, useRef, useState, type ReactNode } from "react";
 
 import { ApiError, generate, preflight as runPreflight } from "@/lib/api";
@@ -49,6 +49,11 @@ const ComposeContext = createContext<Compose | null>(null);
 export function ComposeProvider({ children }: { children: ReactNode }) {
   const { health, policies, models } = useDarkroom();
   const router = useRouter();
+  const pathname = usePathname();
+  const pathnameRef = useRef(pathname);
+  useEffect(() => {
+    pathnameRef.current = pathname;
+  }, [pathname]);
   const [compose, setCompose] = useState<ComposeState>(() => defaultCompose(null, null, null));
   const [ready, setReady] = useState(false);
   const [preflight, setPreflight] = useState<PreflightStatus>({ state: "idle", result: null, error: null, forRequest: null });
@@ -114,6 +119,7 @@ export function ComposeProvider({ children }: { children: ReactNode }) {
     const mine = ++checks.current;
     setPreflight({ state: "idle", result: null, error: null, forRequest: null });
     setComposerOpen(false);
+    pathnameRef.current = "/";
     router.push("/");
     generate(
       request,
@@ -131,7 +137,7 @@ export function ComposeProvider({ children }: { children: ReactNode }) {
     )
       .then((record) => {
         dispatch({ type: "complete", record });
-        router.replace(`/record/${encodeURIComponent(record.id)}`);
+        if (pathnameRef.current === "/") router.replace(`/record/${encodeURIComponent(record.id)}`);
       })
       .catch((caught: unknown) => {
         if (abort.signal.aborted) dispatch({ type: "error", error: staticDemo() ? "Stopped the replay. The recorded record is in the history." : "Stopped. Darkroom finishes the generation on its own; its record will appear in the history." });

@@ -86,7 +86,7 @@ For development:
 make install   # npm ci (in node:22 via Docker when there is no host Node)
 make mock      # the fixture mock on :8106
 make dev       # next dev on :3097 (PORT)
-make check     # lint + typecheck + test + build, what CI runs
+make check     # lint + knip + typecheck + test + build, what CI runs
 make fixture   # redraw fixture/ (needs uv)
 make sync      # move to darkroom's dev HEAD: schema, wire types, docs, fixture (network; needs uv)
 ```

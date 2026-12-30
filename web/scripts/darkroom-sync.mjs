@@ -17,9 +17,8 @@ import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promis
 import { tmpdir } from "node:os";
 import { dirname, join, posix } from "node:path";
 import { fileURLToPath } from "node:url";
+import { denylistFromEnv, opsecFindings } from "@dragonhound/argus-cortex/opsec";
 import { compile } from "json-schema-to-typescript";
-
-import { denylistFromEnv, opsecHits } from "./opsec.mjs";
 
 const web = dirname(dirname(fileURLToPath(import.meta.url)));
 const repoRoot = dirname(web);
@@ -114,9 +113,9 @@ export function relativeImages(markdown) {
 }
 
 function gateOrThrow(label, text) {
-  const hits = opsecHits(text, denylistFromEnv());
+  const hits = opsecFindings(text, denylistFromEnv(process.env));
   if (hits.length === 0) return;
-  const lines = hits.map((hit) => `  ${label}:${hit.line}: ${hit.kind}: ${hit.match}`);
+  const lines = hits.map((hit) => `  ${label}:${hit.line}: ${hit.rule}: ${hit.match}`);
   throw new Error(`opsec gate refused ${label}; fix it in darkroom, nothing is redacted here:\n${lines.join("\n")}`);
 }
 
@@ -270,7 +269,7 @@ export function imageProblems(path, bytes, denylist = []) {
     // not text either
   }
   if (text === null && !path.toLowerCase().endsWith(".svg")) return [`${path}: carries no format the gate reads (PNG, JPEG, GIF, WebP or SVG); refused, fix it in darkroom`];
-  return opsecHits(text ?? buffer.toString("latin1"), denylist).map((hit) => `${path}:${hit.line}: opsec: ${hit.kind}: ${hit.match}`);
+  return opsecFindings(text ?? buffer.toString("latin1"), denylist).map((hit) => `${path}:${hit.line}: opsec: ${hit.rule}: ${hit.match}`);
 }
 
 async function pull(listed, source) {
@@ -291,7 +290,7 @@ async function pull(listed, source) {
     for (const [path, text] of Object.entries(docs)) {
       for (const src of relativeImages(text)) images[posix.join(posix.dirname(path), src)] = show(posix.join(posix.dirname(path), src));
     }
-    const refused = Object.entries(images).flatMap(([path, bytes]) => imageProblems(path, bytes, denylistFromEnv()));
+    const refused = Object.entries(images).flatMap(([path, bytes]) => imageProblems(path, bytes, denylistFromEnv(process.env)));
     if (refused.length > 0) throw new Error(`opsec gate refused an image; fix it in darkroom, nothing is redacted here:\n  ${refused.join("\n  ")}`);
 
     await writeFile(schemaPath, schemaText);
@@ -353,8 +352,8 @@ async function check(pin) {
       const data = await readFile(join(dir, path), binary ? undefined : "utf8").catch(() => null);
       if (data === null) problems.push(`${rel(join(dir, path))} is missing`);
       else if (sha256(data) !== hash) problems.push(`${rel(join(dir, path))} is not darkroom's ${label} at ${pin.commit.slice(0, 7)}`);
-      else if (binary) problems.push(...imageProblems(rel(join(dir, path)), data, denylistFromEnv()));
-      else for (const hit of opsecHits(data, denylistFromEnv())) problems.push(`${rel(join(dir, path))}:${hit.line}: opsec: ${hit.kind}: ${hit.match}`);
+      else if (binary) problems.push(...imageProblems(rel(join(dir, path)), data, denylistFromEnv(process.env)));
+      else for (const hit of opsecFindings(data, denylistFromEnv(process.env))) problems.push(`${rel(join(dir, path))}:${hit.line}: opsec: ${hit.rule}: ${hit.match}`);
     }
   }
 

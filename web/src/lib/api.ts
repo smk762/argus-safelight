@@ -1,5 +1,6 @@
+import { readSse } from "@dragonhound/argus-cortex/sse";
+
 import { staticDemo } from "./demo";
-import { parseSseFrames } from "./sse";
 import * as demo from "./staticApi";
 import {
   darkroomUrl,
@@ -137,23 +138,6 @@ export const purge = (): Promise<PurgeResult> => (staticDemo() ? demo.notInDemo(
 export const purgeRecord = (id: string): Promise<RecordPurgeResult> => (staticDemo() ? demo.notInDemo("Purge") : send("POST", `/purge/${encodeURIComponent(id)}`, { confirm: "purge" }));
 export const removeImage = (id: string): Promise<GenerationRecord> => (staticDemo() ? demo.notInDemo("Removing an image") : send("DELETE", `/record/${encodeURIComponent(id)}`));
 
-export async function readSse(response: Response, onEvent: (event: string, data: unknown) => void): Promise<void> {
-  if (!response.body) throw new ApiError("Darkroom's response had no body.");
-  const reader = response.body.getReader();
-  const decoder = new TextDecoder();
-  let rest = "";
-  while (true) {
-    const { done, value } = await reader.read();
-    rest += decoder.decode(value ?? new Uint8Array(), { stream: !done });
-    // At the end, a CR that parseSseFrames held back for a possible CRLF is a line end after all: the last frame
-    // (`complete`) may end in one when a proxy sends lone-CR line endings.
-    const parsed = parseSseFrames(done && rest.endsWith("\r") ? `${rest.slice(0, -1)}\n` : rest);
-    rest = parsed.rest;
-    for (const frame of parsed.events) onEvent(frame.event, frame.data);
-    if (done) break;
-  }
-}
-
 export interface GenerateHandlers {
   onPreflight: (preflight: Preflight) => void;
   onQueued: () => void;
@@ -200,7 +184,12 @@ async function streamGeneration(request: GenerateRequest, handlers: GenerateHand
       signal,
     });
     if (!response.ok) throw new ApiError(await readError(response), response.status);
-    await readSse(response, onEvent);
+    if (!response.body) throw new ApiError("Darkroom's response had no body.");
+    try {
+      await readSse(response.body, ({ event, data }) => onEvent(event, data));
+    } catch (caught) {
+      if (!record) throw caught;
+    }
   }
   if (record) return record;
   throw new ApiError(failure ?? "Darkroom ended the stream without a record.");

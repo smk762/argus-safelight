@@ -15,7 +15,6 @@ export function tapeBase(): string {
   return (process.env.NEXT_PUBLIC_SAFELIGHT_TAPE_URL || "/data-tape").replace(/\/+$/, "");
 }
 
-export const REPO_URL = "https://github.com/smk762/argus-safelight";
 export const DARKROOM_REPO_URL = "https://github.com/smk762/argus-darkroom";
 
 /** Thrown by the static data layer for anything that needs darkroom: a write, or a request the tape did not record. */

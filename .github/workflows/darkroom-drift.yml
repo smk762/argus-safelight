@@ -29,6 +29,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: dev
+          persist-credentials: false
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 22
@@ -70,9 +71,7 @@ jobs:
         if: steps.diff.outputs.moved == 'true'
         continue-on-error: true
         working-directory: web
-        run: |
-          set -o pipefail
-          { npm run lint && npm run typecheck && npm run darkroom:check && npm test; } 2>&1 | tail -n 60 | tee "$RUNNER_TEMP/checks.log"
+        run: npm run lint && npm run typecheck && npm run darkroom:check && npm test
 
       - name: Open the sync pull request
         if: steps.diff.outputs.moved == 'true'
@@ -81,6 +80,7 @@ jobs:
           SHORT: ${{ steps.diff.outputs.short }}
           VERSION: ${{ steps.diff.outputs.version }}
           CHECKS: ${{ steps.checks.outcome }}
+          RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
           branch="sync/darkroom-$SHORT"
           if git ls-remote --exit-code origin "refs/heads/$branch" > /dev/null; then
@@ -92,18 +92,15 @@ jobs:
           git switch -c "$branch"
           git add -A
           git commit -m "Sync to argus-darkroom dev @ $SHORT ($VERSION): docs, wire types, fixture"
-          git push origin "$branch"
+          auth=$(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)
+          git -c "http.https://github.com/.extraheader=AUTHORIZATION: basic $auth" push origin "$branch"
           {
             echo "argus-darkroom \`dev\` moved to \`$SHORT\` (\`$VERSION\`). This pulls its wire schema and docs through the opsec gate, regenerates the wire types and re-records the fixture at that version, so all of them move together."
             echo
             if [ "$CHECKS" = "success" ]; then
               echo "lint, typecheck, \`darkroom:check\` and the tests passed in the drift job."
             else
-              echo "**The checks failed in the drift job.** Fix what darkroom changed (often \`types.ts\`, the fixture script or the mock) on this branch before merging:"
-              echo
-              echo '```'
-              cat "$RUNNER_TEMP/checks.log"
-              echo '```'
+              echo "**The checks failed in the drift job.** Fix what darkroom changed (often \`types.ts\`, the fixture script or the mock) on this branch before merging. See the workflow run log: $RUN"
             fi
             echo
             echo "Opened with GITHUB_TOKEN, so CI has not run on this PR: push to the branch, or close and reopen it, before merging."
@@ -127,7 +124,7 @@ jobs:
           fi
           gh pr list --state open --base dev --limit 20 --json number,headRefName,commits \
             --jq '.[] | select((.headRefName | startswith("sync/darkroom-")) and .headRefName != $ENV.CURRENT)
-                 | "\(.number) \(.headRefName) \(all(.commits[].authors[]; .email == $ENV.BOT))"' |
+                 | "\(.number) \(.headRefName) \((.commits | length > 0) and all(.commits[]; (.authors | length > 0) and all(.authors[]; .email == $ENV.BOT)))"' |
           while read -r number branch botonly; do
             if [ "$botonly" != "true" ]; then
               echo "#$number ($branch) has commits from someone else; leaving it open."
@@ -136,8 +133,8 @@ jobs:
             gh pr close "$number" --delete-branch --comment "$note"
           done
 
-      - name: Report a pull that failed
-        if: failure() && steps.pull.outcome == 'failure'
+      - name: Report a drift run that failed
+        if: failure()
         env:
           GH_TOKEN: ${{ github.token }}
           RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
@@ -148,10 +145,10 @@ jobs:
             exit 0
           fi
           {
-            echo "The scheduled pull of argus-darkroom \`dev\` failed, so safelight's docs, wire types and fixture stay at the commit in \`web/schema/pins.json\`. If the opsec gate refused it, fix the doc in darkroom: the gate never redacts."
+            echo "The scheduled darkroom drift run failed, so safelight's docs, wire types and fixture stay at the commit in \`web/schema/pins.json\`. If the opsec gate refused it, fix the doc in darkroom: the gate never redacts."
             echo
             # The log stays in the run: a gate refusal names what it matched, which should not be copied anywhere else.
-            if grep -q "opsec gate refused" "$RUNNER_TEMP/pull.log"; then echo "The opsec gate refused it. The files and lines are in the run's log."; fi
+            if [ -f "$RUNNER_TEMP/pull.log" ] && grep -q "opsec gate refused" "$RUNNER_TEMP/pull.log"; then echo "The opsec gate refused it. The files and lines are in the run's log."; fi
             echo
             echo "Run: $RUN"
           } > "$RUNNER_TEMP/issue.md"

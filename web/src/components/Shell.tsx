@@ -7,7 +7,7 @@ import type { ReactNode } from "react";
 import { useCompose } from "./ComposeProvider";
 import { useDarkroom } from "./DarkroomProvider";
 import { DemoBadge } from "./DemoBadge";
-import { staticDemo } from "@/lib/demo";
+import { DARKROOM_REPO_URL, staticDemo } from "@/lib/demo";
 import { DOCS } from "@/lib/docsLinks";
 import type { Tape } from "@/lib/tape";
 
@@ -31,7 +31,7 @@ export function Shell({ children }: { children: ReactNode }) {
         </Link>
         <span className="hidden text-caption text-text-muted sm:inline">
           the demo for{" "}
-          <a href="https://github.com/smk762/argus-darkroom" className="underline decoration-base-600 underline-offset-2 hover:text-text-secondary">
+          <a href={DARKROOM_REPO_URL} className="underline decoration-base-600 underline-offset-2 hover:text-text-secondary">
             argus-darkroom
           </a>
         </span>

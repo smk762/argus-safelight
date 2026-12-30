@@ -20,10 +20,12 @@ type Action = "images" | "records";
  */
 export function HistorySelection({ records, picked, devmode, onPick, onChanged }: { records: GenerationRecord[]; picked: ReadonlySet<string>; devmode: boolean; onPick: (ids: ReadonlySet<string>) => void; onChanged: () => void }) {
   const { running } = useCompose();
-  const [confirming, setConfirming] = useState<Action | null>(null);
+  const [confirm, setConfirm] = useState<{ action: Action; picked: ReadonlySet<string>; ids: string } | null>(null);
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);
   const selected = records.filter((record) => picked.has(record.id));
+  const selectedIds = selected.map((record) => record.id).join("\0");
+  const confirming = confirm && confirm.picked === picked && confirm.ids === selectedIds ? confirm.action : null;
   const removable = selected.filter(hasImage);
   const all = selected.length === records.length;
 
@@ -44,7 +46,7 @@ export function HistorySelection({ records, picked, devmode, onPick, onChanged }
     if (failed.length > 0) setFailure(`${action === "images" ? "Removed" : "Purged"} ${targets.length - failed.length} of ${targets.length}: ${message}`);
     onPick(new Set(failed));
     setBusy(false);
-    setConfirming(null);
+    setConfirm(null);
     onChanged();
   };
 
@@ -72,17 +74,17 @@ export function HistorySelection({ records, picked, devmode, onPick, onChanged }
             <Button small tone="danger" onClick={() => void run(confirming)} disabled={busy}>
               {busy ? "Working…" : "Delete"}
             </Button>
-            <Button small onClick={() => setConfirming(null)} disabled={busy}>
+            <Button small onClick={() => setConfirm(null)} disabled={busy}>
               Keep
             </Button>
           </>
         ) : selected.length > 0 ? (
           <>
-            <Button small tone="danger" onClick={() => setConfirming("images")} disabled={removable.length === 0} title={removable.length === 0 ? "None of these has a stored image." : "Darkroom deletes the files and keeps the records, marked removed."}>
+            <Button small tone="danger" onClick={() => setConfirm({ action: "images", picked, ids: selectedIds })} disabled={removable.length === 0} title={removable.length === 0 ? "None of these has a stored image." : "Darkroom deletes the files and keeps the records, marked removed."}>
               Remove {plural(removable.length, "image")}
             </Button>
             {devmode ? (
-              <Button small tone="danger" onClick={() => setConfirming("records")} disabled={running} title={running ? "Darkroom refuses to purge until the generation finishes." : "Devmode: delete these records and their images."}>
+              <Button small tone="danger" onClick={() => setConfirm({ action: "records", picked, ids: selectedIds })} disabled={running} title={running ? "Darkroom refuses to purge until the generation finishes." : "Devmode: delete these records and their images."}>
                 Purge {plural(selected.length, "record")}
               </Button>
             ) : null}

@@ -1,0 +1,7 @@
+{
+  "$schema": "https://unpkg.com/knip@6/schema.json",
+  "entry": ["bombadil/spec.ts", "scripts/*.mjs", "src/**/*.{live,static}.{ts,tsx}"],
+  "ignore": ["public/**", "vendor/**", "src/lib/generated/**"],
+  "ignoreDependencies": ["playwright"],
+  "ignoreExportsUsedInFile": true
+}

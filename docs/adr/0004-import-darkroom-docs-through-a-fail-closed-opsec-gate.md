@@ -45,6 +45,9 @@ person, and markdown can carry raw HTML that the CSP would have to allow.
 - `docsLinks.test.tsx` fails when a help link's anchor is gone from the imported docs, so a heading renamed in darkroom
   fails the sync PR (#36).
 
+**2026-12-28:** the rules moved to argus-cortex's npm package, `@dragonhound/argus-cortex/opsec` (argus-cortex ADR-0021), which tests them.
+`web/scripts/opsec.mjs` and `wire.test.ts` "the opsec gate" are gone.
+
 ## Consequences
 
 - Good: a leak in darkroom's docs fails safelight's sync PR instead of reaching the public demo (#36).

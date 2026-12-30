@@ -53,6 +53,9 @@ function Probe() {
     <>
       <span data-testid="health">{room.health?.version ?? ""}</span>
       <span data-testid="error">{room.error ?? ""}</span>
+      <button type="button" onClick={room.reload}>
+        Reload
+      </button>
     </>
   );
 }
@@ -128,5 +131,45 @@ describe("DarkroomProvider health poll", () => {
     });
     expect(screen.getByTestId("health").textContent).toBe("polled");
     expect(screen.getByTestId("error").textContent).toBe("policies down");
+  });
+
+  it("keeps a failed reload's error across a health poll and retries the catalogue", async () => {
+    vi.useFakeTimers();
+    const retry = deferred<Policies>();
+    getHealth
+      .mockResolvedValueOnce(health("boot"))
+      .mockResolvedValueOnce(health("boot"))
+      .mockResolvedValue(health("polled"));
+    getPolicies
+      .mockResolvedValueOnce(policies)
+      .mockRejectedValueOnce(new Error("reload failed"))
+      .mockImplementationOnce(() => retry.promise);
+    getModels.mockResolvedValue(models);
+
+    render(
+      <DarkroomProvider>
+        <Probe />
+      </DarkroomProvider>,
+    );
+    await act(async () => {});
+    expect(screen.getByTestId("health").textContent).toBe("boot");
+    expect(screen.getByTestId("error").textContent).toBe("");
+
+    await act(async () => {
+      screen.getByRole("button", { name: "Reload" }).click();
+    });
+    expect(screen.getByTestId("error").textContent).toBe("reload failed");
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(30_000);
+    });
+    expect(screen.getByTestId("health").textContent).toBe("polled");
+    expect(screen.getByTestId("error").textContent).toBe("reload failed");
+    expect(getPolicies).toHaveBeenCalledTimes(3);
+
+    await act(async () => {
+      retry.resolve(policies);
+    });
+    expect(screen.getByTestId("error").textContent).toBe("");
   });
 });

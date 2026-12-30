@@ -8,15 +8,15 @@ DOCKER_NPM = $(call DOCKER_RUN,-w /repo/web $(1)) npm
 WEB_ENV = -e NEXT_PUBLIC_DARKROOM_URL -e NEXT_PUBLIC_SITE_URL -e SAFELIGHT_DEV_ORIGINS -e NEXT_PUBLIC_SAFELIGHT_TAPE_URL -e SAFELIGHT_TAPE_DIR
 MOCK_ENV = $(foreach name,NSFW_ALLOWED DEVMODE OLLAMA SINGGUARD NUDENET AGE STEP_MS SCAN_MS,-e MOCK_$(name))
 NPM ?= $(if $(HOST_NPM),npm,$(call DOCKER_NPM,$(WEB_ENV)))
-# Publish the dev server on SAFELIGHT_BIND, loopback by default, the same way `make mock` is published.
+# Publish the dev server on SAFELIGHT_BIND, loopback by default.
 NPM_DEV ?= $(if $(HOST_NPM),npm,$(call DOCKER_NPM,-p $(SAFELIGHT_BIND):$(PORT):$(PORT) $(WEB_ENV)))
 # Host node listens on SAFELIGHT_BIND. Inside the dev container next must listen on every interface or the
 # published port never reaches it; the host side of that publish is still SAFELIGHT_BIND.
 DEV_HOSTNAME := $(if $(HOST_NPM),$(SAFELIGHT_BIND),0.0.0.0)
-# `make mock` is reached on SAFELIGHT_BIND, loopback by default: host node listens there unless MOCK_HOST is set;
-# in Docker it binds every interface inside its container and is published on SAFELIGHT_BIND. Compose is stricter
-# and publishes the mock on loopback only, because DEVMODE opens purge routes that have no auth.
-NODE ?= $(if $(HOST_NPM),MOCK_HOST=$${MOCK_HOST:-$(SAFELIGHT_BIND)} node,$(call DOCKER_RUN,-w /repo -p $(SAFELIGHT_BIND):$(MOCK_PORT):$(MOCK_PORT) -e MOCK_PORT=$(MOCK_PORT) -e MOCK_HOST=0.0.0.0 $(MOCK_ENV)) node)
+# `make mock` stays on loopback (127.0.0.1), matching compose, because DEVMODE opens purge routes that have no auth:
+# host node listens on 127.0.0.1 unless MOCK_HOST is set; in Docker it binds every interface inside its container and
+# is published on 127.0.0.1 only.
+NODE ?= $(if $(HOST_NPM),MOCK_HOST=$${MOCK_HOST:-127.0.0.1} node,$(call DOCKER_RUN,-w /repo -p 127.0.0.1:$(MOCK_PORT):$(MOCK_PORT) -e MOCK_PORT=$(MOCK_PORT) -e MOCK_HOST=0.0.0.0 $(MOCK_ENV)) node)
 UV ?= uv
 PORT ?= 3097
 MOCK_PORT ?= 8106
@@ -52,10 +52,10 @@ build:  ## next build
 test:  ## vitest
 	cd web && $(NPM) test
 
-lint:  ## eslint + tsc + the darkroom sync record (docs, wire types, fixture version)
-	cd web && $(NPM) run lint && $(NPM) run typecheck && $(NPM) run darkroom:check
+lint:  ## eslint + knip (dead code) + tsc + the darkroom sync record (docs, wire types, fixture version)
+	cd web && $(NPM) run lint && $(NPM) run knip && $(NPM) run typecheck && $(NPM) run darkroom:check
 
-test-scripts:  ## pytest over scripts/: the tape writer and the fixture's images (needs uv)
+test-scripts:  ## pytest over scripts/: the tape writer, the fixture's images, no committed .env (needs uv)
 	$(UV) run --no-project --with pytest --with pillow pytest scripts -q
 
 check: lint test test-scripts build  ## Everything CI runs

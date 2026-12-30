@@ -1,45 +1,46 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, expect, it, vi } from "vitest";
 
-import { parseSseFrames } from "./sse";
+import { generate, type GenerateHandlers } from "./api";
+import type { GenerateRequest } from "./types";
 
-describe("parseSseFrames", () => {
-  it("reads LF frames and keeps a partial one", () => {
-    const { events, rest } = parseSseFrames('event: queued\ndata: {"position":0}\n\nevent: progress\ndata: {"st');
-    expect(events).toEqual([{ event: "queued", data: { position: 0 } }]);
-    expect(rest).toBe('event: progress\ndata: {"st');
-  });
+// The reader is argus-cortex's, tested there. These hold what a generation does with the stream it reads.
 
-  it("reads CRLF and lone-CR line endings", () => {
-    expect(parseSseFrames('event: queued\r\ndata: {"a":1}\r\n\r\nevent: progress\rdata: {"b":2}\r\revent: next').events).toEqual([
-      { event: "queued", data: { a: 1 } },
-      { event: "progress", data: { b: 2 } },
-    ]);
-  });
+afterEach(() => vi.unstubAllGlobals());
 
-  it("holds a CR at the end of a chunk until it knows whether an LF follows", () => {
-    const first = parseSseFrames('event: queued\r\ndata: {"a":1}\r\n\r');
-    expect(first.events).toEqual([]);
-    const second = parseSseFrames(`${first.rest}\nevent: scan\r\n`);
-    expect(second.events).toEqual([{ event: "queued", data: { a: 1 } }]);
-    expect(second.rest).toBe("event: scan\n");
-  });
+function run(body: BodyInit | null, over: Partial<GenerateHandlers> = {}) {
+  vi.stubGlobal("fetch", async () => new Response(body));
+  const none = () => {};
+  const handlers = { onPreflight: none, onQueued: none, onProgress: none, onInputScan: none, onScan: none, ...over };
+  return generate({} as GenerateRequest, handlers);
+}
 
-  it("skips a frame that is not JSON and goes on past it", () => {
-    const { events, rest } = parseSseFrames('data: [DONE]\n\ndata: ping\n\nevent: complete\ndata: {"ok":true}\n\n');
-    expect(events).toEqual([{ event: "complete", data: { ok: true } }]);
-    expect(rest).toBe("");
-  });
+it("resolves with the record when no blank line follows the last event", async () => {
+  const onQueued = vi.fn();
+  const record = await run('event: queued\ndata: {"position":0}\n\nevent: complete\ndata: {"record":{"id":"r1"}}', { onQueued });
+  expect(onQueued).toHaveBeenCalledTimes(1);
+  expect(record).toEqual({ id: "r1" });
 });
 
-describe("readSse", () => {
-  it("delivers a last frame that ends in lone CRs when the stream closes", async () => {
-    const { readSse } = await import("./api");
-    const body = 'event: queued\rdata: {"position":0}\r\revent: complete\rdata: {"record":{"id":"r1"}}\r\r';
-    const seen: [string, unknown][] = [];
-    await readSse(new Response(body), (event, data) => seen.push([event, data]));
-    expect(seen).toEqual([
-      ["queued", { position: 0 }],
-      ["complete", { record: { id: "r1" } }],
-    ]);
+it("reports an error event that is not JSON", async () => {
+  await expect(run("event: error\ndata: upstream timed out\n\n")).rejects.toThrow("upstream timed out");
+});
+
+it("says so when the stream ends with no record, or has no body", async () => {
+  await expect(run('event: complete\ndata: {"rec')).rejects.toThrow("Darkroom ended the stream without a record.");
+  await expect(run(null)).rejects.toThrow("Darkroom's response had no body.");
+});
+
+it("closes the stream when a handler throws", async () => {
+  let cancelled = false;
+  const body = new ReadableStream<Uint8Array>({
+    start: (controller) => controller.enqueue(new TextEncoder().encode('event: queued\ndata: {"position":0}\n\n')),
+    cancel: () => {
+      cancelled = true;
+    },
   });
+  const onQueued = () => {
+    throw new Error("stop");
+  };
+  await expect(run(body, { onQueued })).rejects.toThrow("stop");
+  expect(cancelled).toBe(true);
 });

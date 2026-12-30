@@ -38,8 +38,9 @@ and "purge stays on loopback".
 ## Decision
 
 Compose publishes the UI on `${SAFELIGHT_BIND:-127.0.0.1}` and the mock on `127.0.0.1` only, including when
-`SAFELIGHT_BIND` is a LAN address (`docker-compose.yaml`). `make mock` still publishes on `SAFELIGHT_BIND`; this
-record is the compose file. An unset `NEXT_PUBLIC_DARKROOM_URL` bakes `http://localhost:${MOCK_PORT:-8106}`, so the
+`SAFELIGHT_BIND` is a LAN address (`docker-compose.yaml`). `make mock` follows the same rule and publishes the mock on
+`127.0.0.1` only (`Makefile`), so no launch path puts unauthenticated DEVMODE purge routes on the LAN. An unset
+`NEXT_PUBLIC_DARKROOM_URL` bakes `http://localhost:${MOCK_PORT:-8106}`, so the
 UI's default follows the mock's port. `test_compose_bind.py` and `test_makefile_publish.py` enforce the publish
 lines. The `INVARIANTS.md` row says the UI binds `SAFELIGHT_BIND` and the mock binds `127.0.0.1`.
 
