@@ -14,6 +14,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 CI = ROOT / ".github/workflows/ci.yml"
 DRIFT = ROOT / ".github/workflows/darkroom-drift.yml"
+PAGES = ROOT / ".github/workflows/pages.yml"
+BRANCH_RULES = ROOT / ".github/workflows/branch-rules.yml"
 PINS = ROOT / "web/schema/pins.json"
 COMMIT_RE = re.compile(r"^[0-9a-f]{40}$")
 VERSION_RE = re.compile(r"^[0-9]+\.[0-9]+\.[0-9]+(?:[.+\-][0-9A-Za-z]+)*$")
@@ -46,6 +48,45 @@ class CiWorkflows(unittest.TestCase):
         pins = json.loads(PINS.read_text())["darkroom"]
         self.assertRegex(pins["commit"], COMMIT_RE)
         self.assertRegex(pins["version"], VERSION_RE)
+
+    def test_drift_checkout_disables_persist_credentials(self) -> None:
+        text = DRIFT.read_text()
+        self.assertIn("persist-credentials: false", text)
+
+    def test_drift_opsec_fails_closed_without_denylist(self) -> None:
+        text = DRIFT.read_text()
+        self.assertNotIn("OPSEC_NO_DENYLIST", text)
+
+    def test_drift_pr_body_does_not_embed_checks_log(self) -> None:
+        text = DRIFT.read_text()
+        self.assertNotIn("checks.log", text)
+
+    def test_drift_bot_only_check_requires_non_empty_authors(self) -> None:
+        text = DRIFT.read_text()
+        self.assertIn(".commits | length > 0", text)
+        self.assertIn(".authors | length > 0", text)
+
+    def test_drift_failure_issue_runs_on_any_job_failure(self) -> None:
+        text = DRIFT.read_text()
+        self.assertNotIn("steps.pull.outcome == 'failure'", text)
+        self.assertRegex(text, r"(?m)^\s+if: failure\(\)$")
+
+    def test_ci_opsec_fails_closed_except_fork_or_dependabot_prs(self) -> None:
+        body = job(CI.read_text(), "web")
+        self.assertNotIn("secrets.OPSEC_DENYLIST == ''", body)
+        self.assertNotIn("export OPSEC_NO_DENYLIST=1", body)
+        self.assertIn("github.event.pull_request.head.repo.fork", body)
+
+    def test_pages_tag_deploy_requires_passing_ci(self) -> None:
+        text = PAGES.read_text()
+        self.assertIn("actions: read", text)
+        self.assertIn("actions/workflows/ci.yml/runs?head_sha=", text)
+
+    def test_branch_rules_workflow_is_configured(self) -> None:
+        self.assertTrue(BRANCH_RULES.is_file())
+        text = BRANCH_RULES.read_text()
+        self.assertIn("smk762/argus-ci/.github/workflows/branch-rules.yml@", text)
+        self.assertIn("branches: [dev, main]", text)
 
 
 if __name__ == "__main__":
