@@ -2,14 +2,17 @@
 import { act, cleanup, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+import type { Tape } from "@/lib/tape";
 import type { Health, Models, Policies } from "@/lib/types";
 
 import { DarkroomProvider, useDarkroom } from "./DarkroomProvider";
 
-const { getHealth, getPolicies, getModels } = vi.hoisted(() => ({
+const { getHealth, getPolicies, getModels, staticDemo, loadTape } = vi.hoisted(() => ({
   getHealth: vi.fn(),
   getPolicies: vi.fn(),
   getModels: vi.fn(),
+  staticDemo: vi.fn(() => false),
+  loadTape: vi.fn(),
 }));
 
 vi.mock("@/lib/api", () => ({
@@ -19,6 +22,14 @@ vi.mock("@/lib/api", () => ({
   getHealth,
   getPolicies,
   getModels,
+}));
+
+vi.mock("@/lib/demo", () => ({
+  staticDemo,
+}));
+
+vi.mock("@/lib/staticApi", () => ({
+  loadTape,
 }));
 
 const policies = { default: "adult-granular", policies: [] } as Policies;
@@ -53,6 +64,7 @@ function Probe() {
     <>
       <span data-testid="health">{room.health?.version ?? ""}</span>
       <span data-testid="error">{room.error ?? ""}</span>
+      <span data-testid="tape">{room.tape?.generated_at ?? ""}</span>
       <button type="button" onClick={room.reload}>
         Reload
       </button>
@@ -66,6 +78,9 @@ afterEach(() => {
   getHealth.mockReset();
   getPolicies.mockReset();
   getModels.mockReset();
+  staticDemo.mockReset();
+  staticDemo.mockReturnValue(false);
+  loadTape.mockReset();
 });
 
 describe("DarkroomProvider health poll", () => {
@@ -171,5 +186,69 @@ describe("DarkroomProvider health poll", () => {
       retry.resolve(policies);
     });
     expect(screen.getByTestId("error").textContent).toBe("");
+  });
+
+  it("ignores a stale loadTape() result after reload cancels the earlier effect", async () => {
+    staticDemo.mockReturnValue(true);
+    const firstTape = deferred<Tape>();
+    const secondTape = deferred<Tape>();
+    getHealth.mockResolvedValue(health("demo"));
+    getPolicies.mockResolvedValue(policies);
+    getModels.mockResolvedValue(models);
+    loadTape.mockImplementationOnce(() => firstTape.promise).mockImplementationOnce(() => secondTape.promise);
+
+    render(
+      <DarkroomProvider>
+        <Probe />
+      </DarkroomProvider>,
+    );
+    await act(async () => {});
+    expect(loadTape).toHaveBeenCalledTimes(1);
+
+    await act(async () => {
+      screen.getByRole("button", { name: "Reload" }).click();
+    });
+    expect(loadTape).toHaveBeenCalledTimes(2);
+
+    await act(async () => {
+      secondTape.resolve({ generated_at: "fresh" } as unknown as Tape);
+    });
+    expect(screen.getByTestId("tape").textContent).toBe("fresh");
+
+    await act(async () => {
+      firstTape.resolve({ generated_at: "stale" } as unknown as Tape);
+    });
+    expect(screen.getByTestId("tape").textContent).toBe("fresh");
+  });
+
+  it("reloads the catalogue after ComfyUI transitions down then back up", async () => {
+    vi.useFakeTimers();
+    const down: Health = { ...health("down"), backends: { ...health("down").backends, comfyui: false } };
+    getHealth
+      .mockResolvedValueOnce(health("boot"))
+      .mockResolvedValueOnce(down)
+      .mockResolvedValue(health("recovered"));
+    getPolicies.mockResolvedValue(policies);
+    getModels.mockResolvedValue(models);
+
+    render(
+      <DarkroomProvider>
+        <Probe />
+      </DarkroomProvider>,
+    );
+    await act(async () => {});
+    expect(getModels).toHaveBeenCalledTimes(1);
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(30_000);
+    });
+    expect(screen.getByTestId("health").textContent).toBe("down");
+    expect(getModels).toHaveBeenCalledTimes(1);
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(30_000);
+    });
+    expect(screen.getByTestId("health").textContent).toBe("recovered");
+    expect(getModels).toHaveBeenCalledTimes(2);
   });
 });

@@ -56,7 +56,11 @@ export function DarkroomProvider({ children }: { children: ReactNode }) {
         setModels(nextModels);
         setError(null);
         catalogue.current = { loaded: true, comfyui: nextHealth.backends.comfyui };
-        if (staticDemo()) setTape(await loadTape());
+        if (staticDemo()) {
+          const nextTape = await loadTape();
+          if (cancelled) return;
+          setTape(nextTape);
+        }
       } catch (caught) {
         if (cancelled) return;
         catalogue.current = { ...catalogue.current, loaded: false };
@@ -87,6 +91,7 @@ export function DarkroomProvider({ children }: { children: ReactNode }) {
           // A catalogue load owns its error until it finishes. A poll that only reached /health must not
           // clear one, and must not clear one while a load is still in flight.
           if (catalogue.current.loaded && catalogueLoads.current === 0) setError(null);
+          if (!next.backends.comfyui) catalogue.current.comfyui = false;
           if (!catalogue.current.loaded || (next.backends.comfyui && !catalogue.current.comfyui)) reload();
         } catch (caught) {
           if (cancelled || mine !== generation) return;
