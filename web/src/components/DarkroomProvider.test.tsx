@@ -220,4 +220,35 @@ describe("DarkroomProvider health poll", () => {
     });
     expect(screen.getByTestId("tape").textContent).toBe("fresh");
   });
+
+  it("reloads the catalogue after ComfyUI transitions down then back up", async () => {
+    vi.useFakeTimers();
+    const down: Health = { ...health("down"), backends: { ...health("down").backends, comfyui: false } };
+    getHealth
+      .mockResolvedValueOnce(health("boot"))
+      .mockResolvedValueOnce(down)
+      .mockResolvedValue(health("recovered"));
+    getPolicies.mockResolvedValue(policies);
+    getModels.mockResolvedValue(models);
+
+    render(
+      <DarkroomProvider>
+        <Probe />
+      </DarkroomProvider>,
+    );
+    await act(async () => {});
+    expect(getModels).toHaveBeenCalledTimes(1);
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(30_000);
+    });
+    expect(screen.getByTestId("health").textContent).toBe("down");
+    expect(getModels).toHaveBeenCalledTimes(1);
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(30_000);
+    });
+    expect(screen.getByTestId("health").textContent).toBe("recovered");
+    expect(getModels).toHaveBeenCalledTimes(2);
+  });
 });
