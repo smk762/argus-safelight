@@ -749,6 +749,14 @@ function writeAllowed(req) {
   }
 }
 
+function isLoopbackHost(req) {
+  try {
+    return LOOPBACK.has(new URL(`http://${req.headers.host ?? ""}`).hostname);
+  } catch {
+    return false;
+  }
+}
+
 const server = createServer(async (req, res) => {
   // Reads: a literal origin. The mock serves fixture data with no cookie or credential, so any page may read it.
   // Writes: only a page on the host the mock was called as (`writeAllowed`); the preflight offers them to no other.
@@ -880,6 +888,10 @@ const server = createServer(async (req, res) => {
     }
     if (req.method === "POST" && path.startsWith("/purge/")) {
       if (!DEVMODE) return json(res, 404, { detail: "Not Found" });
+      if (!isLoopbackHost(req)) {
+        req.resume();
+        return json(res, 403, { detail: "purge requires a loopback Host header" });
+      }
       const body = await readBody(req);
       if (body?.confirm !== "purge") return json(res, 400, { detail: 'the body must be {"confirm": "purge"}' });
       if (generating) return json(res, 409, { detail: "a generation is running" });
@@ -890,6 +902,10 @@ const server = createServer(async (req, res) => {
     }
     if (req.method === "POST" && path === "/purge") {
       if (!DEVMODE) return json(res, 404, { detail: "Not Found" });
+      if (!isLoopbackHost(req)) {
+        req.resume();
+        return json(res, 403, { detail: "purge requires a loopback Host header" });
+      }
       if (generating) return json(res, 409, { detail: "a generation is running" });
       const body = await readBody(req);
       if (body?.confirm !== "purge") return json(res, 400, { detail: 'the body must be {"confirm": "purge"}' });
