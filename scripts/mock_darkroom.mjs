@@ -767,7 +767,16 @@ const server = createServer(async (req, res) => {
     req.resume();
     return json(res, 403, { detail: "writes are refused from a page on another host" });
   }
-  const url = new URL(req.url, `http://${req.headers.host}`);
+  let url;
+  try {
+    if (typeof req.url !== "string" || !req.url.startsWith("/")) {
+      throw new TypeError("request target must be origin-form");
+    }
+    url = new URL(`http://localhost${req.url}`);
+  } catch {
+    req.resume();
+    return json(res, 400, { detail: "malformed request target" });
+  }
   const path = url.pathname.replace(/\/+$/, "") || "/";
   try {
     if (req.method === "GET" && path === "/health") {
