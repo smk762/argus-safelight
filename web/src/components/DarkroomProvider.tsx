@@ -56,7 +56,11 @@ export function DarkroomProvider({ children }: { children: ReactNode }) {
         setModels(nextModels);
         setError(null);
         catalogue.current = { loaded: true, comfyui: nextHealth.backends.comfyui };
-        if (staticDemo()) setTape(await loadTape());
+        if (staticDemo()) {
+          const nextTape = await loadTape();
+          if (cancelled) return;
+          setTape(nextTape);
+        }
       } catch (caught) {
         if (cancelled) return;
         catalogue.current = { ...catalogue.current, loaded: false };
