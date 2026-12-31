@@ -44,12 +44,26 @@ Compose publishes the UI on `${SAFELIGHT_BIND:-127.0.0.1}` and the mock on `127.
 UI's default follows the mock's port. `test_compose_bind.py` and `test_makefile_publish.py` enforce the publish
 lines. The `INVARIANTS.md` row says the UI binds `SAFELIGHT_BIND` and the mock binds `127.0.0.1`.
 
+Loopback binding limits **LAN and off-host network exposure only**; it does not by itself stop a web page open in a
+browser on the same machine from reaching `http://localhost:${MOCK_PORT:-8106}` via cross-origin requests or DNS
+rebinding. To address that same-machine browser threat, `scripts/mock_darkroom.mjs` enforces two checks in addition to
+loopback binding:
+
+1. `writeAllowed` rejects cross-origin `POST` and `DELETE` requests with `403` whenever `Origin` is not on the same
+   host as `Host`.
+2. The DEVMODE `/purge` and `/purge/<id>` routes additionally reject any request whose `Host` header is not loopback
+   (`localhost`, `127.0.0.1`, `[::1]`) with `403`, blocking DNS-rebinding attacks that present a matching attacker
+   `Host` and `Origin`.
+
 ## Consequences
 
-- Good: a LAN bind for the page does not publish the mock's purge routes. `make dev` is not on every interface.
+- Good: a LAN bind for the page does not expose the mock's purge routes to other hosts on the network, and `make dev`
+  is not on every interface. Cross-origin browser pages and DNS-rebinding hosts cannot invoke the mock's DEVMODE purge
+  routes.
 - Bad: a browser on another machine cannot call the mock at the baked `localhost` URL. Point
   `NEXT_PUBLIC_DARKROOM_URL` at a darkroom that machine can reach, or keep the browser on this host
-  (`CHANGELOG.md`).
+  (`CHANGELOG.md`). Because purge routes have no per-run secret, local processes on the same host (or another page
+  served from `localhost`) can still call them while `DEVMODE=1`.
 
 ## When to revisit
 
@@ -60,6 +74,7 @@ When the mock's purge routes require auth, or when compose grows a second publis
 - `docker-compose.yaml` (the `web` and `mock-darkroom` `ports` entries).
 - `INVARIANTS.md` (the compose-publish row).
 - `Makefile` (`NPM_DEV`, `DEV_HOSTNAME`).
-- `scripts/test_compose_bind.py`, `scripts/test_makefile_publish.py`.
+- `scripts/mock_darkroom.mjs` (`writeAllowed`, `isLoopbackHost`, `/purge` routes).
+- `scripts/test_compose_bind.py`, `scripts/test_makefile_publish.py`, `scripts/test_mock_purge_host.py`.
 - `CHANGELOG.md` (Unreleased).
 - [argus-safelight#136](https://github.com/smk762/argus-safelight/pull/136).
